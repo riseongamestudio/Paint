@@ -148,14 +148,21 @@ namespace RiseOn.Paint {
             }
         }
 
-        internal static Vector2Int Fit(Vector2 size, int cap) {
-            var scale = cap > 0 ? Mathf.Min(1, cap / Mathf.Max(size.x, size.y)) : 1;
+        internal static Vector2Int Fit(Vector2 size, int cap, bool resize = false) {
+            var scale = cap > 0 ? cap / Mathf.Max(size.x, size.y) : 1;
+            if (!resize) scale = Mathf.Min(1, scale);
             return new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(size.x * scale)), Mathf.Max(1, Mathf.RoundToInt(size.y * scale)));
         }
 
         internal static GraphicsFormat PickFormat(bool color, bool wipe) {
-            if (!color && Supports(GraphicsFormat.R8_UNorm, wipe)) return GraphicsFormat.R8_UNorm;
-            if (Supports(GraphicsFormat.R8G8B8A8_UNorm, wipe)) return GraphicsFormat.R8G8B8A8_UNorm;
+            const GraphicsFormat r = GraphicsFormat.R8_UNorm;
+            const GraphicsFormat rgba = GraphicsFormat.R8G8B8A8_UNorm;
+            var mask = !color && Supports(r, wipe);
+            var colorTarget = Supports(rgba, wipe);
+            if (mask && (!SystemInfo.supportsAsyncGPUReadback ||
+                SystemInfo.IsFormatSupported(r, GraphicsFormatUsage.ReadPixels))) return r;
+            if (colorTarget && (!mask || SystemInfo.IsFormatSupported(rgba, GraphicsFormatUsage.ReadPixels))) return rgba;
+            if (mask) return r;
             throw new NotSupportedException("No renderable linear Paint format.");
         }
 

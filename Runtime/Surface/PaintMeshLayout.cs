@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Runtime.CompilerServices;
+using UnityEngine.Rendering;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -6,6 +8,17 @@ namespace RiseOn.Paint {
     internal static class PaintMeshLayout {
         private const int Buckets = 32;
         private const float Epsilon = 1e-7f;
+        private static readonly ConditionalWeakTable<Mesh, Dictionary<(SubMeshDescriptor, int, Vector2Int, int), string>> Cache = new();
+
+        internal static bool ValidateCached(Mesh mesh, int slot, int channel, Vector2Int size, bool refresh, out string error) {
+            var entries = Cache.GetOrCreateValue(mesh);
+            var key = (mesh.GetSubMesh(slot), channel, size, mesh.vertexCount);
+            if (!refresh && entries.TryGetValue(key, out error)) return error == null;
+            var valid = Validate(mesh, slot, channel, size, out error);
+            if (entries.Count >= 16) entries.Clear();
+            entries[key] = error;
+            return valid;
+        }
 
         private readonly struct Triangle {
             internal readonly Vector2 A, B, C, Min, Max;

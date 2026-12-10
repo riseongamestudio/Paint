@@ -16,7 +16,7 @@ Shader "RiseOn/Paint/Mesh"
             Tags { "LightMode"="UniversalForward" }
             Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
-            Cull Off
+            Cull Back
             CGPROGRAM
             #pragma target 3.0
             #pragma vertex vert

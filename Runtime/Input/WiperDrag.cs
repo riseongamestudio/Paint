@@ -9,13 +9,14 @@ namespace RiseOn.Paint {
     public class WiperDrag : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IBeginDragHandler, IDragHandler, IEndDragHandler {
         [SerializeField, Required] private SerObject<IWiper> wiper;
         private int pointerId;
-        private bool captured, dragging, warned;
+        private bool captured, dragging, ended, warned;
         private Vector2 offset;
 
         public virtual void OnPointerDown(PointerEventData data) {
             if (captured) return;
             pointerId = data.pointerId;
             captured = true;
+            ended = false;
         }
 
         public virtual void OnBeginDrag(PointerEventData data) {
@@ -32,9 +33,7 @@ namespace RiseOn.Paint {
         }
 
         public virtual void OnEndDrag(PointerEventData data) {
-            if (!Matches(data) || !dragging) return;
-            dragging = false;
-            wiper.Value?.EndMove();
+            if (Matches(data)) EndStroke();
         }
 
         public virtual void OnPointerUp(PointerEventData data) { if (Matches(data)) Cancel(); }
@@ -45,8 +44,15 @@ namespace RiseOn.Paint {
 
         private void Cancel() {
             if (!captured) return;
-            if (dragging) wiper.Value?.EndMove();
-            captured = dragging = false;
+            EndStroke();
+            captured = false;
+        }
+
+        private void EndStroke() {
+            if (ended) return;
+            ended = true;
+            dragging = false;
+            wiper.Value?.EndMove();
         }
 
         private bool TryMap(PointerEventData data, out Vector2 point) {
@@ -55,8 +61,7 @@ namespace RiseOn.Paint {
                 warned = true;
                 Debug.LogWarning("Paint: WiperDrag needs an event camera that intersects its plane, or an Overlay Canvas.", this);
             }
-            if (dragging) wiper.Value?.EndMove();
-            dragging = false;
+            if (dragging) EndStroke();
             return false;
         }
 

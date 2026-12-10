@@ -13,5 +13,12 @@
   "optionalUnityReferences": [
     "TestAssemblies"
   ],
-  "autoReferenced": false
+  "autoReferenced": false,
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.imageconversion",
+      "expression": "1.0.0",
+      "define": "RISEON_PAINT_TEST_PNG"
+    }
+  ]
 }

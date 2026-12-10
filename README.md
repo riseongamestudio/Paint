@@ -53,6 +53,12 @@ Gắn surface, bấm **Setup Editor** và gán target. Gắn `PaintDrag` nếu n
 
 Dev tự quản input mở nét bằng `BeginStroke`, nộp điểm với `PaintUV`, `PaintWorld` hoặc `PaintScreen` rồi gọi `EndStroke`. Dùng một không gian trên mỗi nét. Radius lần lượt tính bằng texel, Unity unit và pixel. Brush nhận màu linear thẳng. Đọc `Texture` và bind lại qua `OnTextureChanged`. `ResetPaint` chạy lại seed và xoá trạng thái nối nét.
 
+### Tiến độ và khôi phục
+
+`BeginStroke` và lệnh nộp điểm nhận dữ liệu khi trả `Ready` hoặc `ProgressUnavailable`. Dev thử lại cùng điểm khi trả `BudgetExceeded`. Kích thước thực và trạng thái hiển thị trên Inspector của surface.
+
+Mask generic có thể đo phủ hoặc xoá bằng `MaskCoverage`. Màu RGBA dùng `ColorMatch` với màu đích hoặc texture đích. Region tuỳ chọn điều khiển trọng số và vùng tự hoàn tất. Khi GPU mất texture, pack khôi phục từ checkpoint RAM và lệnh đã gửi trong phiên nếu còn đủ dữ liệu. Nếu checkpoint bị vô hiệu do thiếu năng lực GPU hoặc vượt ngân sách, surface trở lại seed khi mất RT.
+
 ### Dùng Wipe từ Wipe2D
 
 Gắn `PaintSurfaceSprite` hoặc `PaintSurfaceImage` trong namespace `RiseOn.Paint`, bật **Wipe Preset** và chọn **Visible** hoặc **Hidden**. Gán SpriteMask hoặc uGUI Mask nếu clip tham gia cách tính tiến độ. Gắn `Wiper`, chọn **Erase** hoặc **Reveal** rồi điền provider/danh sách target. Game gọi `IWiper.Move(world)` ở press/move và `EndMove()` ở release, hoặc dùng `WiperDrag` trên GameObject nhận pointer.

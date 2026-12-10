@@ -40,8 +40,8 @@ namespace RiseOn.Paint.Editor {
                 DrawFormat(GraphicsFormat.R8G8B8A8_UNorm);
             }
             using (new Section("Memory")) {
-                EditorGUILayout.LabelField("Owned textures", "48 MiB");
-                EditorGUILayout.LabelField("CPU checkpoints and journals", "24 MiB");
+                EditorGUILayout.LabelField("Owned textures", $"{PaintGpu.AllocatedTextureBytes / 1048576f:F2} / 48 MiB");
+                EditorGUILayout.LabelField("CPU checkpoints and journals", $"{PaintSurface.ReservedCheckpointBytes / 1048576f:F2} / 24 MiB");
                 EditorGUILayout.LabelField("Texture size", SystemInfo.maxTextureSize.ToString());
             }
         }

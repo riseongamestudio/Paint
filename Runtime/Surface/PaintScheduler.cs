@@ -59,6 +59,7 @@ namespace RiseOn.Paint {
         }
 
         private static void Tick() {
+            PaintMaterialRetirement.Tick();
             var count = Surfaces.Count;
             if (count == 0) return;
             using var measurement = FlushMarker.Auto();
@@ -77,8 +78,10 @@ namespace RiseOn.Paint {
         private int dabs, world;
         private long pixels;
 
+        internal bool CanTake(bool projected) => dabs < 128 && (!projected || world < 16);
+
         internal bool Take(long area, bool projected) {
-            if (dabs >= 128 || (projected && world >= 16)) return false;
+            if (!CanTake(projected)) return false;
             if (dabs > 0 && pixels + area > 2100000) return false;
             dabs++;
             if (projected) world++;

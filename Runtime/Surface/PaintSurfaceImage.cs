@@ -83,9 +83,10 @@ namespace RiseOn.Paint {
         internal override WipeClip GetClip() {
             if (clip == null || !clip.MaskEnabled()) return WipeClip.None;
             var sprite = (clip.graphic as Image)?.overrideSprite;
-            return new WipeClip(sprite, ClipMatrix(Map), .001f, true);
+            return new WipeClip(sprite, ClipMatrix(Map(UVToWorld(Vector2.zero)),
+                Map(UVToWorld(Vector2.right)), Map(UVToWorld(Vector2.up))), .001f, true);
 
-            Vector2 Map(Vector3 point) {
+            Vector2 Map(Vector2 point) {
                 Vector2 local = clip.rectTransform.InverseTransformPoint(point);
                 var rect = clip.rectTransform.rect;
                 return (local - rect.min) / rect.size;

@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if RISEON_PAINT_TEST_PNG
+using System;
 using System.Collections;
 using System.Diagnostics;
 using System.IO;
@@ -18,7 +19,7 @@ namespace RiseOn.Paint.Tests {
             var root = Environment.GetEnvironmentVariable("RISEON_PAINT_ARTIFACTS");
             if (string.IsNullOrEmpty(root)) Assert.Ignore("Set RISEON_PAINT_ARTIFACTS to capture the fixture.");
             Directory.CreateDirectory(root);
-            var art = PaintGenericTests.SolidSprite(96, 72);
+            var art = PaintGenericTests.SolidSprite(512, 512);
             var left = PaintGenericTests.SpriteTarget(art, out var wipe);
             var right = PaintGenericTests.SpriteTarget(art, out var reveal);
             var canvasObject = new GameObject("Fixture Canvas", typeof(Canvas));
@@ -36,7 +37,8 @@ namespace RiseOn.Paint.Tests {
                 reveal.ConfigureWipe(wipeSettings);
                 left.transform.position = new Vector3(-2.7f, 1.5f, 0);
                 right.transform.position = new Vector3(2.7f, 1.5f, 0);
-                left.transform.localScale = right.transform.localScale = Vector3.one * .72f;
+                left.transform.localScale = right.transform.localScale = Vector3.one * .13f;
+                PaintWipeTests.Set(surface, "resolution", 512);
                 meshObject.transform.localScale = Vector3.one * 2;
                 meshObject.transform.position = new Vector3(0, -1, 0);
                 camera.clearFlags = CameraClearFlags.SolidColor;
@@ -57,7 +59,7 @@ namespace RiseOn.Paint.Tests {
                 image.preserveAspect = true;
                 var ui = imageObject.AddComponent<PaintSurfaceImage>();
                 PaintWipeTests.Set(ui, "format", PaintFormat.Color);
-                PaintWipeTests.Set(ui, "resolution", 128);
+                PaintWipeTests.Set(ui, "resolution", 512);
                 left.SetActive(true);
                 right.SetActive(true);
                 meshObject.SetActive(true);
@@ -70,19 +72,30 @@ namespace RiseOn.Paint.Tests {
                 using var marker = ProfilerRecorder.StartNew(ProfilerCategory.Render, "RiseOn.Paint.Flush", 120);
                 var times = new double[90];
                 var clock = Stopwatch.StartNew();
-                for (var i = 0; i < times.Length; i++) {
-                    var t = i / (times.Length - 1f);
+                var timings = new FrameTiming[1];
+                var gpuTimings = new double[times.Length];
+                for (var i = -30; i < times.Length; i++) {
+                    var t = Mathf.Clamp01(i / (times.Length - 1f));
                     var x = Mathf.Lerp(-.7f, .7f, t);
                     wipe.Stroke(new Vector2(-3.45f, .7f), new Vector2(-2.4f + x * .4f, 2.55f), .23f, .4f, WipeMode.Erase);
                     reveal.Stroke(new Vector2(2, .7f), new Vector2(3.1f + x * .4f, 2.48f), .25f, .5f, WipeMode.Reveal);
-                    Dab(ui, new Brush(8, .8f, color: new Color(.75f, .07f, .02f, .75f)), new Vector2(t, .54f + .21f * Mathf.Sin(t * 10)));
+                    Dab(ui, new Brush(34, .8f, color: new Color(.75f, .07f, .02f, .75f)), new Vector2(t, .54f + .21f * Mathf.Sin(t * 10)));
                     if (surface.BeginStroke(new Brush(.26f, .8f, color: new Color(.03f, .38f, .8f)), out var stroke) == PaintStatus.Ready) {
                         surface.PaintWorld(stroke, new PaintSample3D(new Vector3(x, -1 + Mathf.Sin(t * 9) * .17f, 0), Vector3.back));
                         surface.EndStroke(stroke);
                     }
+                    if (i == 0 && marker.Valid) {
+                        marker.Stop();
+                        marker.Reset();
+                        marker.Start();
+                    }
+                    FrameTimingManager.CaptureFrameTimings();
                     clock.Restart();
                     yield return null;
+                    if (i < 0) continue;
                     times[i] = clock.Elapsed.TotalMilliseconds;
+                    if (FrameTimingManager.GetLatestTimings(1, timings) == 1)
+                        gpuTimings[i] = timings[0].gpuFrameTime;
                 }
 
                 var rtPixels = PaintWipeTests.Read((RenderTexture)surface.Texture);
@@ -103,6 +116,8 @@ namespace RiseOn.Paint.Tests {
                 using var report = new StreamWriter(Path.Combine(root, "editor-perf.txt"));
                 report.WriteLine($"GPU={SystemInfo.graphicsDeviceName}; API={SystemInfo.graphicsDeviceType}; color={QualitySettings.activeColorSpace}");
                 report.WriteLine("frame_ms=" + frames);
+                report.WriteLine("gpu_ms=" + string.Join(",", Array.ConvertAll(gpuTimings,
+                    value => value.ToString("F4", System.Globalization.CultureInfo.InvariantCulture))));
                 foreach (var sample in samples) report.WriteLine($"paint_cpu_ns={sample.Value}; count={sample.Count}");
                 report.WriteLine("paint_owned_texture_bytes=" + PaintGpu.AllocatedTextureBytes);
                 report.WriteLine("paint_checkpoint_reserved_bytes=" + PaintSurface.ReservedCheckpointBytes);
@@ -143,3 +158,4 @@ namespace RiseOn.Paint.Tests {
         }
     }
 }
+#endif

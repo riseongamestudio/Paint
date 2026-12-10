@@ -33,6 +33,7 @@ namespace RiseOn.Paint {
             if (target == null) target = GetComponent<MeshRenderer>();
             if (target == null) return GetComponent<SkinnedMeshRenderer>() == null ? PaintStatus.InvalidSetup : PaintStatus.Unsupported;
             filter = target.GetComponent<MeshFilter>();
+            var previousMesh = mesh;
             mesh = filter != null ? filter.sharedMesh : null;
             if (mesh == null || !mesh.isReadable || materialSlot < 0 || materialSlot >= mesh.subMeshCount || uvChannel is < 0 or > 1)
                 return PaintStatus.InvalidSetup;
@@ -48,7 +49,7 @@ namespace RiseOn.Paint {
                 if (slot < materialSlot) firstTriangle += (int)mesh.GetIndexCount(slot) / 3;
             }
             endTriangle = firstTriangle + (int)mesh.GetIndexCount(materialSlot) / 3;
-            if (!PaintMeshLayout.Validate(mesh, materialSlot, uvChannel, GetSize(), out var error)) {
+            if (!PaintMeshLayout.ValidateCached(mesh, materialSlot, uvChannel, GetSize(), previousMesh == mesh, out var error)) {
                 Debug.LogWarning("Paint: " + error, this);
                 return PaintStatus.InvalidSetup;
             }
@@ -106,8 +107,13 @@ namespace RiseOn.Paint {
 
         protected override bool MappingValid() => base.MappingValid() && filter != null && filter.sharedMesh == mesh &&
             mesh != null && mesh.vertexCount == vertexCount && mesh.subMeshCount == subMeshCount &&
-            mesh.GetSubMesh(boundSlot).Equals(descriptor) && materialSlot == boundSlot && uvChannel == boundUV &&
+            Matches(mesh.GetSubMesh(boundSlot), descriptor) && materialSlot == boundSlot && uvChannel == boundUV &&
             Mathf.Abs(PaintTransform.localToWorldMatrix.determinant) > 1e-12f;
+
+        private static bool Matches(in SubMeshDescriptor a, in SubMeshDescriptor b) =>
+            a.indexStart == b.indexStart && a.indexCount == b.indexCount && a.baseVertex == b.baseVertex &&
+            a.firstVertex == b.firstVertex && a.vertexCount == b.vertexCount && a.topology == b.topology &&
+            a.bounds.center == b.bounds.center && a.bounds.extents == b.bounds.extents;
 
         protected override bool CanMapScreen(Camera camera) => camera != null && ValidCollider();
 
@@ -127,6 +133,20 @@ namespace RiseOn.Paint {
             normal = hit.normal;
             worldRadius = Vector3.Distance(world, offsetRay.GetPoint(distance));
             return worldRadius > 0;
+        }
+
+        [Button("Validate UV Layout"), HideInPlayMode]
+        private void ValidateLayout() {
+            var renderer = target != null ? target : GetComponent<MeshRenderer>();
+            var meshFilter = renderer != null ? renderer.GetComponent<MeshFilter>() : null;
+            var source = meshFilter != null ? meshFilter.sharedMesh : null;
+            if (source == null || !source.isReadable || materialSlot < 0 || materialSlot >= source.subMeshCount || uvChannel is < 0 or > 1) {
+                Debug.LogWarning("Paint: select a readable mesh, a triangle submesh and UV0 or UV1.", this);
+                return;
+            }
+            if (PaintMeshLayout.Validate(source, materialSlot, uvChannel, GetSize(), out var error))
+                Debug.Log("Paint: UV layout is valid for the selected slot and resolution.", this);
+            else Debug.LogWarning("Paint: " + error, this);
         }
 
         protected override void SetupEditor() {

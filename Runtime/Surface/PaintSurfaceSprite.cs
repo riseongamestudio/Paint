@@ -64,10 +64,11 @@ namespace RiseOn.Paint {
             var renderer = clip.maskSource == SpriteMask.MaskSource.Sprite ? null : clip.GetComponent<SpriteRenderer>();
             var sprite = clip.maskSource == SpriteMask.MaskSource.Sprite ? clip.sprite : renderer?.sprite;
             if (sprite == null) return WipeClip.None;
-            return new WipeClip(sprite, ClipMatrix(Map), clip.alphaCutoff,
+            return new WipeClip(sprite, ClipMatrix(Map(UVToWorld(Vector2.zero)),
+                Map(UVToWorld(Vector2.right)), Map(UVToWorld(Vector2.up))), clip.alphaCutoff,
                 target.maskInteraction == SpriteMaskInteraction.VisibleInsideMask);
 
-            Vector2 Map(Vector3 point) {
+            Vector2 Map(Vector2 point) {
                 Vector2 local = clip.transform.InverseTransformPoint(point);
                 if (renderer != null && renderer.flipX) local.x = -local.x;
                 if (renderer != null && renderer.flipY) local.y = -local.y;

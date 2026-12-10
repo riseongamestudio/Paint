@@ -21,7 +21,10 @@ namespace RiseOn.Paint.Tests {
         [UnityTest]
         public IEnumerator ImageMatchesLegacyHidden() => Golden(true, true);
 
-        private static IEnumerator Golden(bool image, bool hidden) {
+        [UnityTest]
+        public IEnumerator SpriteMatchesLegacyWithOutsideMaskAndFlip() => Golden(false, false, true);
+
+        private static IEnumerator Golden(bool image, bool hidden, bool clipped = false) {
             Assert.That(SystemInfo.supportsAsyncGPUReadback, Is.True);
             var type = Type.GetType("RiseOn.Wipe2D.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Wipe2D");
             if (type == null) Assert.Ignore("Install Wipe2D 2.0.2 to run the legacy comparison.");
@@ -30,6 +33,24 @@ namespace RiseOn.Paint.Tests {
                 new Vector2(.5f, .5f), 10, 0, SpriteMeshType.FullRect);
             var now = Target(image, sprite);
             var old = Target(image, sprite);
+            GameObject clipObject = null;
+            SpriteMask clip = null;
+            if (clipped) {
+                clipObject = new GameObject("Wipe golden clip");
+                clip = clipObject.AddComponent<SpriteMask>();
+                clip.sprite = sprite;
+                clip.alphaCutoff = .5f;
+                clip.isCustomRangeActive = true;
+                clip.frontSortingOrder = 3;
+                clip.backSortingOrder = -3;
+                clipObject.transform.position = new Vector3(.37f, .42f, 0);
+                clipObject.transform.localScale = Vector3.one * .85f;
+                foreach (var go in new[] { now, old }) {
+                    var renderer = go.GetComponent<SpriteRenderer>();
+                    renderer.flipX = true;
+                    renderer.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
+                }
+            }
 
             var setup = WipeSetup.Default;
             setup.InitState = hidden ? WipeInitState.Hidden : WipeInitState.Visible;
@@ -40,6 +61,7 @@ namespace RiseOn.Paint.Tests {
             Set(legacy, "stampShader", Shader.Find("Hidden/RiseOn/Wipe2D/Stamp"));
             Set(legacy, "targetShader", Shader.Find("RiseOn/Wipe2D/" + (image ? "Image" : "Sprite")));
             Set(legacy, "maxMaskSize", 27);
+            if (clip != null) Set(legacy, "mask", clip);
             Set(legacy, "progressThreshold", 1f);
             var initType = legacy.GetType().Assembly.GetType("RiseOn.Wipe2D.WipeInitState");
             Set(legacy, "initState", Enum.ToObject(initType, hidden ? 1 : 0));
@@ -47,7 +69,7 @@ namespace RiseOn.Paint.Tests {
             var surface = image ? (PaintSurface)now.AddComponent<PaintSurfaceImage>() : now.AddComponent<PaintSurfaceSprite>();
             var wipe = (IWipeTarget)surface;
             if (image) ((PaintSurfaceImage)surface).ConfigureWipe(setup);
-            else ((PaintSurfaceSprite)surface).ConfigureWipe(setup);
+            else ((PaintSurfaceSprite)surface).ConfigureWipe(setup, clip);
             try {
                 old.SetActive(true);
                 now.SetActive(true);
@@ -76,6 +98,7 @@ namespace RiseOn.Paint.Tests {
                 Assert.That(surface.Progress, Is.EqualTo((float)progress.GetValue(legacy)).Within(.015f));
             } finally {
                 Object.Destroy(now); Object.Destroy(old); Object.Destroy(sprite); Object.Destroy(source);
+                if (clipObject != null) Object.Destroy(clipObject);
             }
         }
 

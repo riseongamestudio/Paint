@@ -35,9 +35,13 @@ namespace RiseOn.Paint {
         private PaintGpu readSource;
         private Action<AsyncGPUReadbackRequest> progressCallback;
 
+        [ShowInInspector, ReadOnly]
         public PaintStatus Status { get; private set; } = PaintStatus.Pending;
         public Texture Texture => gpu?.Texture;
+        [ShowInInspector, ReadOnly]
         public Vector2Int TextureSize => gpu == null ? Vector2Int.zero : new Vector2Int(gpu.Texture.width, gpu.Texture.height);
+        [ShowInInspector, ReadOnly]
+        private string EffectiveFormat => gpu?.Texture.graphicsFormat.ToString() ?? string.Empty;
         public bool HasProgress { get; private set; }
         [ShowInInspector, ReadOnly, ProgressBar(0, 1)]
         public float Progress { get; private set; }
@@ -57,14 +61,9 @@ namespace RiseOn.Paint {
         protected abstract bool Bind(Texture texture, Material material);
         protected abstract bool OwnsBinding(Material material);
         protected abstract void Unbind(Material material);
-        protected Matrix4x4 ClipMatrix(Func<Vector3, Vector2> map) {
-            Vector2 World(Vector2 uv) {
-                var p = UVToWorld(uv);
-                return map(new Vector3(p.x, p.y, 0));
-            }
-            var origin = World(Vector2.zero);
-            var x = World(Vector2.right) - origin;
-            var y = World(Vector2.up) - origin;
+        protected static Matrix4x4 ClipMatrix(Vector2 origin, Vector2 right, Vector2 up) {
+            var x = right - origin;
+            var y = up - origin;
             var matrix = Matrix4x4.identity;
             matrix.SetColumn(0, new Vector4(x.x, x.y, 0, 0));
             matrix.SetColumn(1, new Vector4(y.x, y.y, 0, 0));
@@ -77,7 +76,7 @@ namespace RiseOn.Paint {
         internal bool WipeConfigured => wipePreset;
         internal virtual Vector2Int GetSize() => SourceSprite == null
             ? new Vector2Int(resolution, resolution)
-            : PaintGpu.Fit(SourceSprite.rect.size, wipePreset ? wipe.MaxMaskSize : resolution);
+            : PaintGpu.Fit(SourceSprite.rect.size, wipePreset ? wipe.MaxMaskSize : resolution, !wipePreset);
         internal virtual WipeClip GetClip() => WipeClip.None;
         internal virtual Mesh SourceMesh => null;
         internal virtual int MaterialSlot => 0;

@@ -170,6 +170,8 @@ namespace RiseOn.Paint {
                 return true;
             }
 
+            var projected = SourceMesh != null && (command.space is SpaceKind.World or SpaceKind.Screen);
+            if (!budget.CanTake(projected)) return false;
             var t = command.length > 0 ? Mathf.Clamp01(command.cursor / command.length) : 1;
             var point = Vector3.Lerp(command.from, command.to, t);
             var normal = Vector3.Lerp(command.fromNormal, command.toNormal, t).normalized;
@@ -180,7 +182,7 @@ namespace RiseOn.Paint {
             var bounds = mapped ? gpu.Bounds(dab) : default;
             var areaDab = (long)bounds.width * bounds.height * 2;
             if (SourceMesh != null && areaDab > 0) areaDab += (long)TextureSize.x * TextureSize.y * 2;
-            if (!budget.Take(areaDab, dab.Project || (command.space == SpaceKind.Screen && SourceMesh != null))) return false;
+            if (!budget.Take(areaDab, projected)) return false;
             if (bounds.width > 0 && bounds.height > 0) {
                 gpu.Dab(dab, bounds);
                 RecordDab(dab, bounds);

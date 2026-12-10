@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if RISEON_PAINT_TEST_PNG
+using System;
 using System.Collections;
 using System.IO;
 using NUnit.Framework;
@@ -119,3 +120,4 @@ namespace RiseOn.Paint.Tests {
         }
     }
 }
+#endif
