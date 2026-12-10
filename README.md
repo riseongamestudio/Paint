@@ -74,7 +74,7 @@ Gắn `PaintSurfaceSprite` hoặc `PaintSurfaceImage` trong namespace `RiseOn.Pa
 
 ## Lịch sử thay đổi
 
-Xem [CHANGELOG](CHANGELOG.md). Reviewer xem [Tests](Tests/README.md) và [CONTRIBUTING](CONTRIBUTING.md).
+Xem [CHANGELOG](CHANGELOG.md). Reviewer xem [Tests](Tests/README.md) và [CONTRIBUTING](https://github.com/riseongamestudio/Paint/blob/main/CONTRIBUTING.md).
 
 ## Giấy phép
 
