@@ -1,7 +1,7 @@
 ﻿using NUnit.Framework;
 using UnityEngine;
 
-namespace RiseOn.Paint.Tests {
+namespace RiseOn.Paint.Editor.Tests {
     public sealed class PaintResourcesTests {
         [Test]
         public void ResourcesResolveThePaintShaders() {
