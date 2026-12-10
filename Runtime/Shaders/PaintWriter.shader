@@ -5,6 +5,7 @@ Shader "Hidden/RiseOn/Paint/Writer"
         Cull Off ZWrite Off ZTest Always
         CGINCLUDE
         #include "UnityCG.cginc"
+        #include "PaintColor.hlsl"
         sampler2D _Previous, _Shape, _Initial, _Tip, _Region, _Goal;
         float4 _PaintSize, _BrushColor, _BrushParams, _Qx, _Qy, _ProgressParams, _GoalColor;
         float4 _WorldCenter, _WorldNormal, _WorldX, _WorldY;
@@ -56,7 +57,7 @@ Shader "Hidden/RiseOn/Paint/Writer"
         {
             if (_Mode < .5) return value.rrrr;
             #ifdef UNITY_COLORSPACE_GAMMA
-            value.rgb = GammaToLinearSpace(value.rgb);
+            value.rgb = PaintSRGBToLinear(value.rgb);
             #endif
             value.rgb *= value.a;
             return value;
