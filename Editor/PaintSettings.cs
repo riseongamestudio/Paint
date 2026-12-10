@@ -7,32 +7,26 @@ using UnityEngine.Rendering;
 
 namespace RiseOn.Paint.Editor {
     internal static class PaintSettings {
+        private const string PackageId = "com.riseon.paint";
+        private const string LimitsPath = "Assets/RiseOn/Paint/Resources/PaintLimits.asset";
+
         [SettingsProvider]
         private static SettingsProvider Create() => new("Project/RiseOn/Paint", SettingsScope.Project) {
             label = "Paint",
-            keywords = new HashSet<string> { "Paint", "Wipe", "GPU", "Mask", "RGBA" },
+            keywords = new HashSet<string> { "Paint", "Wipe", "GPU", "Mask", "RGBA", "memory" },
             guiHandler = _ => Draw()
         };
 
         private static void Draw() {
             using var page = SettingsPage.Begin();
-            using (new Section("Setup")) {
-                var resources = PaintResources.Load();
-                if (resources == null || resources.wipe == null || resources.writer == null ||
-                    resources.sprite == null || resources.image == null || resources.mesh == null) {
-                    SettingsIssue.Draw(new[] {
-                        new SettingsIssue(BuildTarget.NoTarget, false, "Missing Paint resources or shader references.",
-                            "Select resources", () => Selection.activeObject = resources)
-                    });
-                }
-                EditorGUILayout.LabelField("Paint surfaces own their target material and texture.", EditorStyles.wordWrappedLabel);
+            DrawIssues(PaintResources.Load());
+            using (new Section("Setup"))
                 if (GUILayout.Button("Select Paint surfaces in open scenes")) {
                     var surfaces = Object.FindObjectsByType<PaintSurface>(FindObjectsInactive.Include, FindObjectsSortMode.None);
                     var selected = new Object[surfaces.Length];
                     for (var i = 0; i < surfaces.Length; i++) selected[i] = surfaces[i].gameObject;
                     Selection.objects = selected;
                 }
-            }
             using (new Section("Editor GPU")) {
                 EditorGUILayout.LabelField("Graphics API", SystemInfo.graphicsDeviceType.ToString());
                 EditorGUILayout.LabelField("Async readback", SystemInfo.supportsAsyncGPUReadback ? "Available" : "Unavailable");
@@ -40,18 +34,79 @@ namespace RiseOn.Paint.Editor {
                 DrawFormat(GraphicsFormat.R8G8B8A8_UNorm);
             }
             using (new Section("Memory")) {
-                EditorGUILayout.LabelField("Owned textures", $"{PaintGpu.AllocatedTextureBytes / 1048576f:F2} / 48 MiB");
-                EditorGUILayout.LabelField("CPU checkpoints and journals", $"{PaintSurface.ReservedCheckpointBytes / 1048576f:F2} / 24 MiB");
-                EditorGUILayout.LabelField("Texture size", SystemInfo.maxTextureSize.ToString());
+                EditorGUILayout.LabelField("GPU textures", Meter(PaintGpu.AllocatedTextureBytes, PaintLimits.TextureBytes));
+                EditorGUILayout.LabelField("CPU history", Meter(PaintSurface.ReservedCheckpointBytes, PaintLimits.CheckpointBytes));
+                EditorGUILayout.LabelField("Max texture size", SystemInfo.maxTextureSize.ToString());
+            }
+            using (new Section("Advanced"))
+                DrawLimits();
+        }
+
+        private static void DrawIssues(PaintResources resources) {
+            if (resources == null) {
+                SettingsIssue.Draw(new[] { new SettingsIssue(BuildTarget.NoTarget, false,
+                    "DefaultResources is missing. Check or reinstall Paint in Package Manager.",
+                    "Open Package Manager", OpenPackage) });
+                return;
+            }
+            var missing = new List<string>();
+            AddIssue(resources.wipe, "Wipe stamp");
+            AddIssue(resources.writer, "Paint writer");
+            AddIssue(resources.sprite, "Sprite display");
+            AddIssue(resources.image, "Image display");
+            AddIssue(resources.mesh, "Mesh display");
+            if (missing.Count == 0) return;
+            var issue = "Missing or unsupported shaders: " + string.Join(", ", missing) + ".";
+            var editable = AssetDatabase.IsOpenForEdit(resources);
+            SettingsIssue.Draw(new[] { new SettingsIssue(BuildTarget.NoTarget, false, issue,
+                editable ? "Inspect resources" : "Open Package Manager",
+                editable ? () => { Selection.activeObject = resources; EditorGUIUtility.PingObject(resources); } : OpenPackage) });
+
+            void AddIssue(Shader shader, string label) {
+                if (shader == null || !shader.isSupported) missing.Add(label);
             }
         }
 
+        private static void OpenPackage() {
+            UnityEditor.PackageManager.UI.Window.Open(PackageId);
+        }
+
+        private static string Meter(long current, long limit) =>
+            $"{current / (float)PaintLimits.MiB:F2} / {limit / PaintLimits.MiB} MiB";
+
         private static void DrawFormat(GraphicsFormat format) {
-            var render = SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render);
-            var sample = SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Sample);
-            var linear = SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Linear);
-            var blend = SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Blend);
-            EditorGUILayout.LabelField(format.ToString(), $"Render {render} · Sample {sample} · Linear {linear} · Blend {blend}");
+            EditorGUILayout.LabelField(format.ToString(), EditorStyles.boldLabel);
+            Capability("Render", GraphicsFormatUsage.Render);
+            Capability("Sample", GraphicsFormatUsage.Sample);
+            Capability("Linear filtering", GraphicsFormatUsage.Linear);
+            Capability("Blend", GraphicsFormatUsage.Blend);
+            Capability("ReadPixels", GraphicsFormatUsage.ReadPixels);
+
+            void Capability(string label, GraphicsFormatUsage usage) {
+                EditorGUILayout.LabelField(label, SystemInfo.IsFormatSupported(format, usage) ? "Yes" : "No");
+            }
+        }
+
+        private static void DrawLimits() {
+            using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
+            var limits = AssetDatabase.LoadAssetAtPath<PaintLimits>(LimitsPath);
+            if (limits == null) {
+                if (GUILayout.Button("Create memory limits")) {
+                    var folder = "Assets";
+                    foreach (var name in new[] { "RiseOn", "Paint", "Resources" }) {
+                        if (!AssetDatabase.IsValidFolder(folder + "/" + name)) AssetDatabase.CreateFolder(folder, name);
+                        folder += "/" + name;
+                    }
+                    limits = ScriptableObject.CreateInstance<PaintLimits>();
+                    AssetDatabase.CreateAsset(limits, LimitsPath);
+                    PaintLimits.Reload();
+                }
+                return;
+            }
+            using var data = new SerializedObject(limits);
+            EditorGUILayout.PropertyField(data.FindProperty("textureMiB"), new GUIContent("GPU budget (MiB)"));
+            EditorGUILayout.PropertyField(data.FindProperty("checkpointMiB"), new GUIContent("CPU budget (MiB)"));
+            if (data.ApplyModifiedProperties()) AssetDatabase.SaveAssetIfDirty(limits);
         }
     }
 }

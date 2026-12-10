@@ -79,6 +79,7 @@ namespace RiseOn.Paint.Tests {
                 Assert.That(surface.Texture, Is.Not.Null, surface.Status.ToString());
                 Equal(oldTexture, (RenderTexture)surface.Texture, "seed");
 
+                yield return WaitReady(wipe);
                 var method = type.GetMethod("Stroke");
                 for (var i = 0; i < 7; i++) {
                     var a = new Vector2(i * .29f - .83f, i * -.18f + .43f);
@@ -116,9 +117,10 @@ namespace RiseOn.Paint.Tests {
             surface.OnProgressThresholdReached.AddListener(() => calls++);
             try {
                 obj.SetActive(true);
+                yield return WaitReady(surface);
                 surface.Stroke(Vector2.zero, Vector2.zero, 10, 1, WipeMode.Erase);
                 var until = Time.realtimeSinceStartup + 3;
-                while (surface.Status != PaintStatus.Completed && Time.realtimeSinceStartup < until) yield return null;
+                while (surface.Status is not PaintStatus.Completed && Time.realtimeSinceStartup < until) yield return null;
                 Assert.That(surface.Status, Is.EqualTo(PaintStatus.Completed));
                 Assert.That(calls, Is.EqualTo(1));
                 Assert.That(surface.enabled, Is.False);
@@ -127,6 +129,13 @@ namespace RiseOn.Paint.Tests {
             } finally {
                 Object.Destroy(obj); Object.Destroy(sprite); Object.Destroy(source);
             }
+        }
+
+        internal static IEnumerator WaitReady(IWipeTarget target) {
+            var deadline = Time.realtimeSinceStartup + 5;
+            while (target.Status is PaintStatus.Pending && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(target.Status, Is.EqualTo(PaintStatus.Ready));
+            Assert.That(target.HasProgress, Is.True);
         }
 
         private static GameObject Target(bool image, Sprite sprite) {

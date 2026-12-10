@@ -72,11 +72,11 @@ namespace RiseOn.Paint {
 
         [Button("Setup Editor")]
         protected virtual void SetupEditor() {
+#if UNITY_EDITOR
             if (wiper.Value != null) return;
-            this.RecordForUndo();
             var source = GetComponent<IWiper>() ?? gameObject.AddComponentUndo<Wiper>();
-            wiper = new SerObject<IWiper>(source);
-            this.MarkDirty();
+            PaintAuthoring.SetWiper(this, source);
+#endif
         }
     }
 }

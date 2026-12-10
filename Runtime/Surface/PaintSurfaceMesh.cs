@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using RiseOn.Utils;
 using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -45,7 +44,7 @@ namespace RiseOn.Paint {
             if (hitCollider != null && !ValidCollider()) return PaintStatus.InvalidSetup;
             firstTriangle = 0;
             for (var slot = 0; slot < mesh.subMeshCount; slot++) {
-                if (mesh.GetTopology(slot) != MeshTopology.Triangles) return PaintStatus.Unsupported;
+                if (mesh.GetTopology(slot) is not MeshTopology.Triangles) return PaintStatus.Unsupported;
                 if (slot < materialSlot) firstTriangle += (int)mesh.GetIndexCount(slot) / 3;
             }
             endTriangle = firstTriangle + (int)mesh.GetIndexCount(materialSlot) / 3;
@@ -150,11 +149,11 @@ namespace RiseOn.Paint {
         }
 
         protected override void SetupEditor() {
+#if UNITY_EDITOR
             base.SetupEditor();
-            this.RecordForUndo();
-            if (target == null) target = GetComponent<MeshRenderer>();
-            if (hitCollider == null) hitCollider = GetComponent<MeshCollider>();
-            this.MarkDirty();
+            PaintAuthoring.SetTarget(this, target != null ? target : GetComponent<MeshRenderer>(),
+                hitCollider != null ? hitCollider : GetComponent<MeshCollider>());
+#endif
         }
     }
 }

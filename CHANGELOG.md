@@ -5,3 +5,6 @@
 - Thêm surface SpriteRenderer, uGUI Image và mesh tĩnh.
 - Thêm preset Wipe, cọ RGBA/mask, input theo pointer, phép đo và tự hoàn tất.
 - Khôi phục texture trong phiên từ checkpoint và các lệnh đã ghi.
+- Trạng thái Wipe phân biệt đang đo baseline, sẵn sàng, lỗi đo và hoàn tất fade. Reset chạy lại trên surface đã tự tắt.
+- Wiper và PaintDrag giữ thứ tự đầu vào khi hàng đợi nghẽn. Điểm bị loại hoặc bị khuất tạo đoạn ngắt.
+- Replay checkpoint và journal theo ngân sách từng frame. Có giới hạn bộ nhớ trong Project Settings và API authoring có Undo.

@@ -18,7 +18,7 @@
     {
       "name": "com.unity.modules.imageconversion",
       "expression": "1.0.0",
-      "define": "RISEON_PAINT_TEST_PNG"
+      "define": "PAINT_SUPPORT_IMAGECONVERSION"
     }
   ]
 }

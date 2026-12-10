@@ -59,18 +59,34 @@ Dev tự quản input mở nét bằng `BeginStroke`, nộp điểm với `Paint
 
 Mask generic có thể đo phủ hoặc xoá bằng `MaskCoverage`. Màu RGBA dùng `ColorMatch` với màu đích hoặc texture đích. Region tuỳ chọn điều khiển trọng số và vùng tự hoàn tất. Khi GPU mất texture, pack khôi phục từ checkpoint RAM và lệnh đã gửi trong phiên nếu còn đủ dữ liệu. Nếu checkpoint bị vô hiệu do thiếu năng lực GPU hoặc vượt ngân sách, surface trở lại seed khi mất RT.
 
+Trong **Project Settings > RiseOn > Paint > Advanced**, dev có thể tạo và lưu mức giới hạn cho cả project. Mặc định là 48 MiB texture và 24 MiB checkpoint, journal và dữ liệu đọc về. Trang cũng ghi các capability, gồm `ReadPixels`, cho R8 và RGBA8.
+
 ### Dùng Wipe từ Wipe2D
 
 Gắn `PaintSurfaceSprite` hoặc `PaintSurfaceImage` trong namespace `RiseOn.Paint`, bật **Wipe Preset** và chọn **Visible** hoặc **Hidden**. Gán SpriteMask hoặc uGUI Mask nếu clip tham gia cách tính tiến độ. Gắn `Wiper`, chọn **Erase** hoặc **Reveal** rồi điền provider/danh sách target. Game gọi `IWiper.Move(world)` ở press/move và `EndMove()` ở release, hoặc dùng `WiperDrag` trên GameObject nhận pointer.
 
-`ConfigureWipe(WipeSetup.Default, mask)` dùng cùng thông số khi tạo bằng code. Ngưỡng mặc định .85, fade .25 giây scaled, độ phân giải native, nhịp đọc .1 giây scaled và mip offset 3. Đọc `HasProgress` và `Progress`, nghe `OnProgressChanged` và `OnProgressThresholdReached`. Dùng các component và tham chiếu Paint khi tái tạo prefab Wipe2D.
+`ConfigureWipe(WipeSetup.Default, mask)` đặt thông số Wipe lúc chạy. Công cụ Editor dùng `PaintAuthoring.ConfigureWipe(surface, renderer, mask, setup)` để gán target, clip và preset vào scene hoặc prefab. `PaintAuthoring.SetProvider`, `SetTargets` và `SetWiper` ghi các tham chiếu có Undo. Ngưỡng mặc định .85, fade .25 giây scaled, độ phân giải native, nhịp đọc .1 giây scaled và mip offset 3.
+
+Qua `IWipeTarget`, chờ `Status is PaintStatus.Ready` và `HasProgress` trước khi mở minigame cần đo tiến độ. `Pending` báo đang đo baseline, `ProgressUnavailable` cho biết có thể tiếp tục vẽ khi RT hợp lệ nhưng game cần tự xử lý việc thoát. Nghe `OnStatusChanged`, `OnProgressChanged` và `OnProgressThresholdReached`. Callback ngưỡng chạy trước fade. `Completed` xuất hiện sau khi gửi bước fade cuối. `ResetPaint` khởi động lại surface đã tự tắt sau fade. Dùng component và tham chiếu Paint khi tái tạo prefab Wipe2D.
+
+`Wiper.InputStatus` báo nghẽn hoặc cấu hình hỏng. Wiper giữ điểm đã quy đổi khi chờ hàng đợi, thử lại điểm bị từ chối dưới dạng chấm độc lập và giữ phần đuôi khi `EndMove()` đóng lượt kéo. Bộ đệm có giới hạn. Khi tốc độ gửi vượt giới hạn này, mẫu bị bỏ sẽ tạo điểm ngắt.
 
 ## Yêu cầu
 
-- Unity 6000.3, Odin Inspector với define `ODIN_INSPECTOR`.
-- Utils 6.1.1, Serializables 3.0.1, URP 17.3.0, uGUI 2.0.0, UI/Physics/Physics2D 1.0.0.
+- Unity 6000.3.
 - Dùng Universal Renderer để hiển thị mesh. Canvas và SpriteRenderer dùng được trên Renderer2D. GPU cần format UNorm render/sample/filter; đo và checkpoint dùng Async GPU Readback.
 - Mesh cần Read/Write. Sprite nguồn dùng texture import thông thường. Atlas uGUI dùng sprite không xoay.
+
+| Hệ thống | Version | Cách cài | Dùng cho |
+| --- | --- | --- | --- |
+| `com.riseon.utils` | 6.1.1 | RiseOn scoped registry | Setup Editor và UI Project Settings |
+| `com.riseon.serializables` | 3.0.1 | RiseOn scoped registry | Tham chiếu provider, wiper và target trong scene/prefab |
+| `com.unity.render-pipelines.universal` | 17.3.0 | Unity Registry | Sprite, UI và mesh trên URP |
+| `com.unity.ugui` | 2.0.0 | Unity Package Manager | Image, Mask và EventSystem |
+| `com.unity.modules.ui` | 1.0.0 | Unity built-in | API hiển thị Canvas |
+| `com.unity.modules.physics` | 1.0.0 | Unity built-in | Raycast, collider và vật che khi vẽ mesh |
+| `com.unity.modules.physics2d` | 1.0.0 | Unity built-in | Pointer raycast cho Sprite dùng Collider2D |
+| Odin Inspector | 3.x, define `ODIN_INSPECTOR` | Import từ Sirenix hoặc Unity Asset Store | Inspector và assembly của pack |
 
 ## Lịch sử thay đổi
 

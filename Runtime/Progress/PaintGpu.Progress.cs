@@ -7,6 +7,7 @@ namespace RiseOn.Paint {
         private readonly List<RenderTexture> reductions = new();
         private RenderTexture progressResult;
         private long reductionBytes;
+        internal long ReductionCost => reductionBytes / 4;
         internal RenderTexture ProgressResult => progressResult;
 
         internal void PrepareReduction() {

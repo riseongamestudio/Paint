@@ -7,9 +7,11 @@ using UnityEngine.PlayerLoop;
 
 namespace RiseOn.Paint {
     internal static class PaintScheduler {
-        private static readonly List<PaintSurface> Surfaces = new();
+        private static readonly List<PaintSurface> surfaces = new();
+        private static readonly List<Wiper> retryWipers = new();
+        internal static IReadOnlyList<PaintSurface> SurfacesForBudget => surfaces;
         private static int head;
-        private static readonly ProfilerMarker FlushMarker = new(ProfilerCategory.Render, "RiseOn.Paint.Flush");
+        private static readonly ProfilerMarker flushMarker = new(ProfilerCategory.Render, "RiseOn.Paint.Flush");
         private static int progressReads, checkpointReads;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -31,19 +33,19 @@ namespace RiseOn.Paint {
         }
 
         internal static void Register(PaintSurface surface) {
-            if (!Surfaces.Contains(surface)) Surfaces.Add(surface);
+            if (!surfaces.Contains(surface)) surfaces.Add(surface);
         }
 
         internal static void Remove(PaintSurface surface) {
-            var index = Surfaces.IndexOf(surface);
-            if (index >= 0) Surfaces[index] = null;
+            var index = surfaces.IndexOf(surface);
+            if (index >= 0) surfaces[index] = null;
         }
 
         internal static bool AcquireReadback(bool checkpoint = false) {
             if (progressReads + checkpointReads >= 2) return false;
             var same = checkpoint ? checkpointReads : progressReads;
             if (same == 1) {
-                foreach (var surface in Surfaces) {
+                foreach (var surface in surfaces) {
                     if (surface == null) continue;
                     if (checkpoint ? surface.WaitingForProgress : surface.WaitingForCheckpoint) return false;
                 }
@@ -58,31 +60,51 @@ namespace RiseOn.Paint {
             else progressReads--;
         }
 
+        internal static void RetryWiper(Wiper wiper) {
+            if (!retryWipers.Contains(wiper)) retryWipers.Add(wiper);
+        }
+
         private static void Tick() {
+            PaintGpu.ReleaseRetiredUploads();
+            for (var i = retryWipers.Count - 1; i >= 0; i--) {
+                var wiper = retryWipers[i];
+                if (wiper == null || !wiper.RetryDeferred()) retryWipers.RemoveAt(i);
+            }
             PaintMaterialRetirement.Tick();
-            var count = Surfaces.Count;
+            var count = surfaces.Count;
             if (count == 0) return;
-            using var measurement = FlushMarker.Auto();
+            using var measurement = flushMarker.Auto();
             head %= count;
             var budget = new PaintFrameBudget();
             for (var i = 0; i < count; i++) {
-                var surface = Surfaces[(head + i) % count];
+                var surface = surfaces[(head + i) % count];
                 if (surface != null) surface.Tick(ref budget);
             }
             head++;
-            Surfaces.RemoveAll(surface => surface == null);
+            surfaces.RemoveAll(surface => surface == null);
         }
     }
 
     internal struct PaintFrameBudget {
+        private const long PixelLimit = 2100000;
+        private static readonly ProfilerMarker overloadMarker = new(ProfilerCategory.Render, "RiseOn.Paint.Overload");
         private int dabs, world;
         private long pixels;
 
-        internal bool CanTake(bool projected) => dabs < 128 && (!projected || world < 16);
+        internal bool CanTake(bool projected) => pixels < PixelLimit && dabs < 128 && (!projected || world < 16);
+
+        internal bool Probe() {
+            if (!CanTake(true)) return false;
+            world++;
+            return true;
+        }
 
         internal bool Take(long area, bool projected) {
             if (!CanTake(projected)) return false;
-            if (dabs > 0 && pixels + area > 2100000) return false;
+            if (dabs > 0 && pixels + area > PixelLimit) return false;
+            if (area > PixelLimit) {
+                using var marker = overloadMarker.Auto();
+            }
             dabs++;
             if (projected) world++;
             pixels += area;

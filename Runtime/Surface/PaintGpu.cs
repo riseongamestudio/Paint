@@ -39,12 +39,35 @@ namespace RiseOn.Paint {
     }
 
     internal sealed partial class PaintGpu : IDisposable {
-        internal static readonly Matrix4x4 Projection = Matrix4x4.Ortho(0, 1, 0, 1, -1, 1);
-        private static readonly Matrix4x4 CenterQuad = Matrix4x4.Translate(new Vector3(-.5f, -.5f, 0));
+        internal static readonly Matrix4x4 projection = Matrix4x4.Ortho(0, 1, 0, 1, -1, 1);
+        private static readonly Matrix4x4 centerQuad = Matrix4x4.Translate(new Vector3(-.5f, -.5f, 0));
         private static Mesh quad;
         private static long allocated;
         internal static long AllocatedTextureBytes => allocated;
-        private const long TextureBudget = 48L * 1024 * 1024;
+        private static long TextureBudget => PaintLimits.TextureBytes;
+        internal long SurfaceArea => (long)Texture.width * Texture.height;
+        private long DilationCost => mesh == null ? 0 : SurfaceArea * 2;
+        internal long FadeCost => Wipe ? SurfaceArea : SurfaceArea * 2 + DilationCost;
+        internal long RestoreCost => SurfaceArea * 2 + DilationCost;
+        internal long MipCost { get; }
+        internal long RecreateCost { get; }
+
+        internal long DabCost(RectInt bounds) {
+            var area = (long)bounds.width * bounds.height;
+            return area > 0 ? area * 2 + DilationCost : 0;
+        }
+
+        internal long CapsuleCost(Vector2 from, Vector2 to, float radius) =>
+            (long)Mathf.Ceil(Mathf.Min((Vector2.Distance(from, to) + 2 * radius) * 2 * radius, SurfaceArea));
+
+        internal static void ReserveStaging(long bytes) {
+            if (allocated + bytes > TextureBudget) throw new PaintBudgetException();
+            allocated += bytes;
+        }
+
+        internal static void ReleaseStaging(long bytes) {
+            allocated -= bytes;
+        }
 
         private readonly CommandBuffer cmd = new() { name = "RiseOn Paint" };
         private readonly MaterialPropertyBlock props = new();
@@ -66,7 +89,7 @@ namespace RiseOn.Paint {
         internal RenderTexture Shape => shape;
         internal int Mip { get; }
         internal bool Wipe { get; }
-        internal int Stride => Texture.graphicsFormat == GraphicsFormat.R8_UNorm ? 1 : 4;
+        internal int Stride => Texture.graphicsFormat is GraphicsFormat.R8_UNorm ? 1 : 4;
         internal bool CanRead => SystemInfo.supportsAsyncGPUReadback &&
             SystemInfo.IsFormatSupported(Texture.graphicsFormat, GraphicsFormatUsage.ReadPixels);
         internal Matrix4x4 UVMap => spriteData == null ? Matrix4x4.identity : spriteData.Map;
@@ -81,25 +104,30 @@ namespace RiseOn.Paint {
             this.mesh = mesh;
             this.slot = slot;
             this.channel = channel;
-            color = format == PaintFormat.Color && !wipe;
+            color = format is PaintFormat.Color && !wipe;
             sizeVector = new Vector4(size.x, size.y, 1f / size.x, 1f / size.y);
             texelToUV = Matrix4x4.Scale(new Vector3(sizeVector.z, sizeVector.w, 1));
             try {
                 CheckShader(resources.wipe);
                 if (!wipe || mesh != null) CheckShader(resources.writer);
                 var physical = PickFormat(color, wipe);
-                var bpp = physical == GraphicsFormat.R8_UNorm ? 1 : 4;
+                var bpp = physical is GraphicsFormat.R8_UNorm ? 1 : 4;
                 var shapeBytes = (long)size.x * size.y * bpp;
                 var clipSize = clip.Sprite == null ? Vector2Int.zero : Fit(clip.Sprite.rect.size, setup.MaxMaskSize);
                 var bytes = shapeBytes * (wipe ? 3 : 2) + (long)clipSize.x * clipSize.y * bpp;
+                long mipCost = 0;
                 if (wipe) {
                     var mip = size;
                     while (mip.x > 1 || mip.y > 1) {
                         mip.x = Mathf.Max(1, mip.x / 2);
                         mip.y = Mathf.Max(1, mip.y / 2);
+                        mipCost += (long)mip.x * mip.y;
                         bytes += (long)mip.x * mip.y * bpp * 2;
                     }
                 }
+                MipCost = mipCost;
+                RecreateCost = (long)size.x * size.y * (mesh != null ? 5 : wipe || sprite != null ? 3 : 1) +
+                    (long)clipSize.x * clipSize.y + mipCost;
                 if (mesh != null) bytes += (long)size.x * size.y * 4;
                 if (bytes + allocated > TextureBudget || clipSize.x > SystemInfo.maxTextureSize || clipSize.y > SystemInfo.maxTextureSize)
                     throw new PaintBudgetException();
@@ -193,7 +221,7 @@ namespace RiseOn.Paint {
             Target(Texture, false);
             props.Clear();
             if (Wipe) {
-                if (init == WipeInitState.Visible) Draw(stamp, 2, Matrix4x4.identity);
+                if (init is WipeInitState.Visible) Draw(stamp, 2, Matrix4x4.identity);
                 else cmd.ClearRenderTarget(false, true, Color.clear);
             } else {
                 props.SetTexture("_Initial", initial != null ? initial : Texture2D.blackTexture);
@@ -210,13 +238,13 @@ namespace RiseOn.Paint {
             var length = delta.magnitude;
             var angle = length > 1e-4f ? Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg : 0f;
             var matrix = texelToUV * Matrix4x4.TRS((a + b) * .5f, Quaternion.Euler(0, 0, angle),
-                new Vector3(length + 2 * r, 2 * r, 1)) * CenterQuad;
+                new Vector3(length + 2 * r, 2 * r, 1)) * centerQuad;
             props.Clear();
             props.SetVector("_Segment", new Vector4(a.x, a.y, b.x, b.y));
             props.SetFloat("_Radius", r);
             props.SetFloat("_Hardness", hardness);
             Target(Texture);
-            Draw(stamp, mode == WipeMode.Erase ? 0 : 1, matrix);
+            Draw(stamp, mode is WipeMode.Erase ? 0 : 1, matrix);
         }
 
         internal void FadeWipe(bool visible, float fraction) {
@@ -314,7 +342,7 @@ namespace RiseOn.Paint {
         private void Target(RenderTexture rt, bool preserve = true) {
             cmd.SetRenderTarget(rt, preserve ? RenderBufferLoadAction.Load : RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
             cmd.SetViewport(new Rect(0, 0, rt.width, rt.height));
-            cmd.SetViewProjectionMatrices(Matrix4x4.identity, Projection);
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, projection);
         }
 
         private void Draw(Material material, int pass, Matrix4x4 transform) =>

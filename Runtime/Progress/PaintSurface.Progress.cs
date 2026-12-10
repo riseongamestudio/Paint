@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 
 namespace RiseOn.Paint {
-    public enum PaintProgressMode { Off, MaskCoverage, ColorMatch }
+    internal enum PaintProgressMode { Off, MaskCoverage, ColorMatch }
 
     public abstract partial class PaintSurface {
         [SerializeField, Sirenix.OdinInspector.HideIf(nameof(IsWipe))] private PaintProgressMode progressMode;
@@ -23,18 +23,18 @@ namespace RiseOn.Paint {
         private float GenericFadeDuration => fadeDuration;
 
         private void ResetProgress(Vector2Int size) {
-            if (wipePreset || progressMode == PaintProgressMode.Off) return;
-            if ((progressMode == PaintProgressMode.MaskCoverage && format != PaintFormat.Mask) ||
-                (progressMode == PaintProgressMode.ColorMatch && format != PaintFormat.Color) ||
+            if (wipePreset || progressMode is PaintProgressMode.Off) return;
+            if ((progressMode is PaintProgressMode.MaskCoverage && format is not PaintFormat.Mask) ||
+                (progressMode is PaintProgressMode.ColorMatch && format is not PaintFormat.Color) ||
                 !Fits(goalTexture) || !Fits(progressRegion) ||
                 !PaintMath.Finite(coverageCutoff, eraseCutoff, tolerance, threshold, fadeDuration))
                 throw new System.InvalidOperationException("Progress mode, goal or region does not match the paint surface.");
             var goal = goalColor.linear;
             goal = new Color(goal.r * goal.a, goal.g * goal.a, goal.b * goal.a, goal.a);
-            if (progressMode == PaintProgressMode.MaskCoverage)
+            if (progressMode is PaintProgressMode.MaskCoverage)
                 goal = measureErase ? Color.clear : Color.white;
             progressSettings = new PaintProgressSettings(progressMode, measureErase, coverageCutoff, eraseCutoff, tolerance,
-                goal, progressMode == PaintProgressMode.ColorMatch ? goalTexture : null, progressRegion);
+                goal, progressMode is PaintProgressMode.ColorMatch ? goalTexture : null, progressRegion);
             if (!SystemInfo.IsFormatSupported(GraphicsFormat.R8G8B8A8_UNorm, GraphicsFormatUsage.ReadPixels))
                 progressFailed = true;
             if (!progressFailed) gpu.PrepareReduction();
@@ -43,10 +43,15 @@ namespace RiseOn.Paint {
             bool Fits(Texture2D texture) => texture == null || (texture.width == size.x && texture.height == size.y);
         }
 
-        private void RequestGenericProgress() {
-            if (progressMode == PaintProgressMode.Off || progressFailed || !dirty ||
+        private void RequestGenericProgress(ref PaintFrameBudget budget) {
+            if (progressMode is PaintProgressMode.Off || progressFailed || !dirty ||
                 progressInFlight || Time.unscaledTime < nextProgress) return;
-            if (!PaintScheduler.AcquireReadback()) return;
+            if (!ReserveProgressRead(gpu.ProgressResult, 0)) return;
+            if (!budget.Take(gpu.ReductionCost, false)) {
+                PaintScheduler.ReleaseReadback();
+                ReleaseProgressStaging();
+                return;
+            }
             gpu.Reduce(progressSettings);
             StartProgressRead(gpu.ProgressResult, 0, false);
             dirty = false;

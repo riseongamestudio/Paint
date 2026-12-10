@@ -1,4 +1,4 @@
-﻿#if RISEON_PAINT_TEST_PNG
+﻿#if PAINT_SUPPORT_IMAGECONVERSION
 using System;
 using System.Collections;
 using System.IO;
@@ -73,6 +73,7 @@ namespace RiseOn.Paint.Tests {
             });
             try {
                 dirt.SetActive(true);
+                yield return PaintWipeTests.WaitReady(surface);
                 Assert.That(surface.Texture, Is.Not.Null, surface.Status.ToString());
                 Shot("before");
                 var x = plate.bounds.extents.x;
@@ -94,7 +95,7 @@ namespace RiseOn.Paint.Tests {
                     }
                 }
                 var timeout = Time.realtimeSinceStartup + 4;
-                while (surface.Status != PaintStatus.Completed && Time.realtimeSinceStartup < timeout) yield return null;
+                while (surface.Status is not PaintStatus.Completed && Time.realtimeSinceStartup < timeout) yield return null;
                 Assert.That(done, Is.EqualTo(1));
                 Assert.That(changed, Is.Positive);
                 Assert.That(surface.Status, Is.EqualTo(PaintStatus.Completed));

@@ -5,10 +5,10 @@ using UnityEngine.Rendering;
 namespace RiseOn.Paint {
     public abstract partial class PaintSurface {
         private const int JournalLimit = 512;
-        private const int JournalBytes = JournalLimit * 160;
-        private const long CheckpointBudget = 24L * 1024 * 1024;
-        private static long checkpointAllocated;
-        internal static long ReservedCheckpointBytes => checkpointAllocated;
+        // Includes the brush reference, projected matrix and managed struct padding.
+        private const int JournalBytes = JournalLimit * 256;
+        private static long checkpointAllocated, progressStaging, incomingCheckpoints;
+        internal static long ReservedCheckpointBytes => checkpointAllocated + progressStaging;
 
         private enum MutationKind { Dab, Capsule, Fade }
 
@@ -24,7 +24,9 @@ namespace RiseOn.Paint {
 
         private Mutation[] journal;
         private int journalCount, checkpointFailures;
-        private long memoryReservation;
+        private long memoryReservation, checkpointStaging;
+        private int replayIndex;
+        private bool recovering;
         private byte[] snapshot;
         private uint snapshotRevision, checkpointGeneration, checkpointRevision;
         private float nextCheckpoint;
@@ -34,6 +36,7 @@ namespace RiseOn.Paint {
 
         private void ResetRecovery() {
             ClearHistory();
+            recovering = false;
             resetOnLoss = false;
             checkpointFailures = 0;
             nextCheckpoint = 0;
@@ -56,7 +59,11 @@ namespace RiseOn.Paint {
             }
             var bytes = checked(gpu.Texture.width * gpu.Texture.height * gpu.Stride);
             var cost = bytes + JournalBytes;
-            if (cost + checkpointAllocated > CheckpointBudget) {
+            long staging = bytes;
+            foreach (var surface in PaintScheduler.SurfacesForBudget)
+                if (surface != null && surface.snapshot != null)
+                    staging = Math.Max(staging, surface.snapshot.LongLength);
+            if (cost + staging + checkpointAllocated > PaintLimits.CheckpointBytes) {
                 resetOnLoss = true;
                 return;
             }
@@ -85,11 +92,29 @@ namespace RiseOn.Paint {
             journal[journalCount++] = new Mutation { kind = MutationKind.Fade, revision = revision + 1, strength = fraction };
         }
 
-        private bool WantsCheckpoint => journalCount > 0 && !checkpointInFlight &&
-            (paused || journalCount == JournalLimit || Time.unscaledTime >= nextCheckpoint);
+        private bool WantsCheckpoint => gpu != null && !recovering && !mappingInvalid && journalCount > 0 && !checkpointInFlight &&
+            (paused || journalCount is JournalLimit || Time.unscaledTime >= nextCheckpoint);
 
-        private void RequestCheckpoint() {
-            if (!WantsCheckpoint || !PaintScheduler.AcquireReadback(true)) return;
+        private void RequestCheckpoint(ref PaintFrameBudget budget) {
+            if (!WantsCheckpoint || incomingCheckpoints != 0 || !PaintScheduler.AcquireReadback(true)) return;
+            checkpointStaging = snapshot.LongLength;
+            if (checkpointStaging + checkpointAllocated > PaintLimits.CheckpointBytes) {
+                PaintScheduler.ReleaseReadback(true);
+                if (checkpointStaging + memoryReservation > PaintLimits.CheckpointBytes) {
+                    resetOnLoss = true;
+                    ClearHistory();
+                    if (isActiveAndEnabled && !completed) SetStatus(PaintStatus.ProgressUnavailable);
+                }
+                checkpointStaging = 0;
+                return;
+            }
+            if (!budget.Take(gpu.SurfaceArea, false)) {
+                PaintScheduler.ReleaseReadback(true);
+                checkpointStaging = 0;
+                return;
+            }
+            checkpointAllocated += checkpointStaging;
+            incomingCheckpoints += checkpointStaging;
             checkpointInFlight = true;
             checkpointGeneration = generation;
             checkpointRevision = revision;
@@ -110,6 +135,9 @@ namespace RiseOn.Paint {
             checkpointSource.Release();
             checkpointSource = null;
             checkpointInFlight = false;
+            checkpointAllocated -= checkpointStaging;
+            incomingCheckpoints -= checkpointStaging;
+            checkpointStaging = 0;
             PaintScheduler.ReleaseReadback(true);
             if (destroying || checkpointGeneration != generation || snapshot == null) return;
             if (!error) {
@@ -129,43 +157,103 @@ namespace RiseOn.Paint {
             if (!error || ++checkpointFailures < 2) return;
             resetOnLoss = true;
             ClearHistory();
-            SetStatus(PaintStatus.ProgressUnavailable);
+            if (isActiveAndEnabled && !completed && !mappingInvalid) SetStatus(PaintStatus.ProgressUnavailable);
         }
 
-        private void Recover() {
+        private void Recover(ref PaintFrameBudget budget) {
+            if (!recovering) {
+                var lostGeneration = generation;
+                SetStatus(PaintStatus.Recovering);
+                if (destroying || generation != lostGeneration || !budget.Take(gpu.RecreateCost, false)) return;
+                BeginRecovery();
+                return;
+            }
+            if (!gpu.IsValid) {
+                FailRecovery(PaintStatus.Failed);
+                return;
+            }
+            if (replayIndex < 0) {
+                var finalWipe = completed && wipePreset;
+                if (finalWipe || snapshotRevision > 0) {
+                    if (!budget.Take(finalWipe ? gpu.FadeCost : gpu.RestoreCost, false)) return;
+                    try {
+                        if (finalWipe) {
+                            gpu.FadeWipe(wipe.InitState is WipeInitState.Hidden, 1);
+                            gpu.Execute();
+                        } else {
+                            var bytes = snapshot.LongLength;
+                            if (bytes + ReservedCheckpointBytes > PaintLimits.CheckpointBytes)
+                                throw new PaintBudgetException();
+                            checkpointAllocated += bytes;
+                            try {
+                                gpu.Restore(snapshot);
+                            } finally {
+                                checkpointAllocated -= bytes;
+                            }
+                        }
+                    } catch (PaintBudgetException) {
+                        FailRecovery(PaintStatus.BudgetExceeded);
+                        return;
+                    }
+                }
+                replayIndex = 0;
+            }
+            var first = replayIndex;
+            while (replayIndex < journalCount) {
+                ref var mutation = ref journal[replayIndex];
+                if (!budget.Take(ReplayCost(mutation), mutation.dab.Project)) break;
+                Replay(mutation);
+                replayIndex++;
+            }
+            if (replayIndex > first) gpu.Execute();
+            if (replayIndex != journalCount) return;
+
             var expected = generation;
+            ReleaseBinding();
+            if (!BindTexture(DisplayShader(PaintResources.Load()))) {
+                FailRecovery(PaintStatus.InvalidSetup);
+                return;
+            }
+            recovering = false;
+            dirty = true;
+            nextProgress = 0;
+            SetStatus(completed ? PaintStatus.Completed : isActiveAndEnabled && !paused ? WriteStatus() : PaintStatus.Inactive);
+            if (generation == expected && !destroying) OnTextureChanged?.Invoke();
+        }
+
+        private void BeginRecovery() {
+            var expected = ++generation;
+            recovering = true;
             if (resetOnLoss && !(completed && wipePreset)) {
-                SetStatus(PaintStatus.Failed);
+                FailRecovery(PaintStatus.Failed);
                 if (generation == expected && !destroying) ResetPaint();
                 return;
             }
-            SetStatus(PaintStatus.Recovering);
-            if (generation != expected || destroying) return;
-            generation++;
-            expected = generation;
-            ReleaseBinding();
             gpu.Dispose();
             gpu = null;
             var status = Prepare(true);
-            if (status is not (PaintStatus.Ready or PaintStatus.ProgressUnavailable)) {
-                ReleaseBinding();
-                gpu?.Dispose();
-                gpu = null;
-                SetStatus(status);
-                if (generation == expected && !destroying) OnTextureChanged?.Invoke();
+            if (status is not (PaintStatus.Ready or PaintStatus.Pending or PaintStatus.ProgressUnavailable)) {
+                FailRecovery(status);
                 return;
             }
-            if (completed && wipePreset) gpu.FadeWipe(wipe.InitState == WipeInitState.Hidden, 1);
-            else {
-                gpu.Restore(snapshotRevision > 0 ? snapshot : null);
-                for (var i = 0; i < journalCount; i++) Replay(journal[i]);
-            }
-            gpu.Execute();
-            dirty = true;
-            nextProgress = 0;
-            SetStatus(completed ? PaintStatus.Completed : isActiveAndEnabled ? status : PaintStatus.Inactive);
+            replayIndex = -1;
+        }
+
+        private void FailRecovery(PaintStatus status) {
+            var expected = generation;
+            recovering = false;
+            ReleaseBinding();
+            gpu?.Dispose();
+            gpu = null;
+            SetStatus(status);
             if (generation == expected && !destroying) OnTextureChanged?.Invoke();
         }
+
+        private long ReplayCost(in Mutation mutation) => mutation.kind switch {
+            MutationKind.Capsule => gpu.CapsuleCost(mutation.a, mutation.b, mutation.radius),
+            MutationKind.Fade => gpu.FadeCost,
+            _ => gpu.DabCost(mutation.bounds)
+        };
 
         private void Replay(in Mutation mutation) {
             switch (mutation.kind) {
@@ -176,7 +264,7 @@ namespace RiseOn.Paint {
                     gpu.Capsule(mutation.a, mutation.b, mutation.radius, mutation.strength, mutation.mode);
                     break;
                 case MutationKind.Fade:
-                    if (wipePreset) gpu.FadeWipe(wipe.InitState == WipeInitState.Hidden, mutation.strength);
+                    if (wipePreset) gpu.FadeWipe(wipe.InitState is WipeInitState.Hidden, mutation.strength);
                     else FadeGeneric(mutation.strength);
                     break;
             }

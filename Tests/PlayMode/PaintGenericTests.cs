@@ -57,8 +57,12 @@ namespace RiseOn.Paint.Tests {
                 var old = (RenderTexture)surface.Texture;
                 var after = PaintWipeTests.Read(old);
                 old.Release();
-                yield return null;
-                yield return null;
+                var recoveryDeadline = Time.realtimeSinceStartup + 5;
+                do {
+                    yield return null;
+                } while ((surface.Status is PaintStatus.Recovering || surface.Texture == old) &&
+                    Time.realtimeSinceStartup < recoveryDeadline);
+                Assert.That(surface.Status, Is.EqualTo(PaintStatus.Ready));
                 Assert.That(surface.Texture, Is.Not.SameAs(old));
                 var recovered = PaintWipeTests.Read((RenderTexture)surface.Texture);
                 CollectionAssert.AreEqual(after, recovered);

@@ -32,6 +32,86 @@ namespace RiseOn.Paint.Tests {
             }
         }
 
+        [UnityTest]
+        public IEnumerator ScreenOcclusionDropsTheBlockedDabsAndStampsOnReentry() {
+            var obj = Create(out var mesh, out var surface, out var material);
+            var cameraObject = new GameObject("Occlusion camera");
+            var blocker = new GameObject("Occluder");
+            try {
+                var collider = obj.AddComponent<MeshCollider>();
+                collider.sharedMesh = mesh;
+                PaintWipeTests.Set(surface, "hitCollider", collider);
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.orthographic = true;
+                camera.orthographicSize = 1;
+                camera.pixelRect = new Rect(0, 0, 400, 400);
+                camera.transform.position = new Vector3(0, 0, -3);
+                blocker.transform.position = new Vector3(0, 0, -1);
+                blocker.AddComponent<BoxCollider>().size = new Vector3(.55f, 1, .1f);
+                obj.SetActive(true);
+                Physics.SyncTransforms();
+                Assert.That(surface.BeginStroke(new Brush(10, 1, spacing: 1, color: Color.red), out var stroke),
+                    Is.EqualTo(PaintStatus.Ready));
+                Submit(-.735f);
+                Submit(0);
+                Submit(.283f); // Reentry lies between regularly spaced stamps.
+                surface.EndStroke(stroke);
+                for (var i = 0; i < 6; i++) yield return null;
+                var pixels = PaintWipeTests.Read((RenderTexture)surface.Texture);
+                Assert.That(pixels[12 * 64 + 9].r, Is.GreaterThan(0), "initial hit");
+                Assert.That(pixels[12 * 64 + 23].r, Is.Zero, "occluded left chart");
+                Assert.That(pixels[12 * 64 + 42].r, Is.Zero, "occluded right chart");
+                Assert.That(pixels[12 * 64 + 45].r, Is.GreaterThan(0), "first hit after the miss");
+
+                void Submit(float x) {
+                    var screen = camera.WorldToScreenPoint(new Vector3(x, 0, 0));
+                    Assert.That(surface.PaintScreen(stroke, new PaintSample2D(screen), camera), Is.EqualTo(PaintStatus.Ready));
+                }
+            } finally {
+                Object.Destroy(blocker); Object.Destroy(cameraObject);
+                Object.Destroy(obj); Object.Destroy(mesh); Object.Destroy(material);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MeshJournalReplaysAcrossFramesAndPublishesOnce() {
+            var obj = Create(out var mesh, out var surface, out var material);
+            try {
+                PaintWipeTests.Set(surface, "resolution", 512);
+                obj.SetActive(true);
+                PaintWipeTests.Set(surface, "nextCheckpoint", float.PositiveInfinity);
+                var brush = new Brush(.12f, 1, color: Color.red);
+                for (var i = 0; i < 12; i++) {
+                    Assert.That(surface.BeginStroke(brush, out var handle), Is.EqualTo(PaintStatus.Ready));
+                    var point = new Vector3(-.8f + i * .14f, 0, 0);
+                    surface.PaintWorld(handle, new PaintSample3D(point, Vector3.back));
+                    surface.EndStroke(handle);
+                }
+                for (var i = 0; i < 9; i++) yield return null;
+                var old = (RenderTexture)surface.Texture;
+                var expected = PaintWipeTests.Read(old);
+                var textures = 0;
+                surface.OnTextureChanged += () => textures++;
+                old.Release();
+                var recoveryFrames = 0;
+                var quit = Time.realtimeSinceStartup + 8;
+                do {
+                    yield return null;
+                    if (surface.Status is PaintStatus.Recovering) {
+                        recoveryFrames++;
+                        Assert.That(surface.Texture, Is.Null);
+                    }
+                } while ((surface.Status is PaintStatus.Recovering || surface.Texture == old) &&
+                    Time.realtimeSinceStartup < quit);
+                Assert.That(recoveryFrames, Is.GreaterThanOrEqualTo(5));
+                Assert.That(surface.Status, Is.EqualTo(PaintStatus.Ready));
+                Assert.That(textures, Is.EqualTo(1));
+                CollectionAssert.AreEqual(expected, PaintWipeTests.Read((RenderTexture)surface.Texture));
+            } finally {
+                Object.Destroy(obj); Object.Destroy(mesh); Object.Destroy(material);
+            }
+        }
+
         [Test]
         public void LayoutRejectsOverlapsAndMissingUv() {
             var mesh = Geometry();

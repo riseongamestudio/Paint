@@ -32,10 +32,10 @@ namespace RiseOn.Paint {
         protected override PaintStatus ValidateTarget() {
             if (target == null) target = GetComponent<SpriteRenderer>();
             if (target == null || SourceSprite == null) return PaintStatus.InvalidSetup;
-            return target.drawMode == SpriteDrawMode.Simple ? PaintStatus.Ready : PaintStatus.Unsupported;
+            return target.drawMode is SpriteDrawMode.Simple ? PaintStatus.Ready : PaintStatus.Unsupported;
         }
 
-        protected override bool MappingValid() => base.MappingValid() && target.drawMode == SpriteDrawMode.Simple;
+        protected override bool MappingValid() => base.MappingValid() && target.drawMode is SpriteDrawMode.Simple;
 
         protected override Vector2 WorldToUV(Vector3 world) => LocalPixel(world) / SourceSprite.rect.size;
         protected override Vector2 WipeWorldToPixel(Vector2 world) => LocalPixel(world);
@@ -55,20 +55,20 @@ namespace RiseOn.Paint {
         }
 
         internal override WipeClip GetClip() {
-            if (clip == null || (!clip.enabled || !clip.gameObject.activeInHierarchy) || target.maskInteraction == SpriteMaskInteraction.None) return WipeClip.None;
+            if (clip == null || (!clip.enabled || !clip.gameObject.activeInHierarchy) || target.maskInteraction is SpriteMaskInteraction.None) return WipeClip.None;
             if (clip.isCustomRangeActive) {
                 var value = Key(target.sortingLayerID, target.sortingOrder);
                 if (value < Key(clip.backSortingLayerID, clip.backSortingOrder) ||
                     value > Key(clip.frontSortingLayerID, clip.frontSortingOrder)) return WipeClip.None;
             }
-            var renderer = clip.maskSource == SpriteMask.MaskSource.Sprite ? null : clip.GetComponent<SpriteRenderer>();
-            var sprite = clip.maskSource == SpriteMask.MaskSource.Sprite ? clip.sprite : renderer?.sprite;
+            var renderer = clip.maskSource is SpriteMask.MaskSource.Sprite ? null : clip.GetComponent<SpriteRenderer>();
+            var sprite = clip.maskSource is SpriteMask.MaskSource.Sprite ? clip.sprite : renderer?.sprite;
             if (sprite == null) return WipeClip.None;
             return new WipeClip(sprite, ClipMatrix(Map(UVToWorld(Vector2.zero)),
                 Map(UVToWorld(Vector2.right)), Map(UVToWorld(Vector2.up))), clip.alphaCutoff,
-                target.maskInteraction == SpriteMaskInteraction.VisibleInsideMask);
+                target.maskInteraction is SpriteMaskInteraction.VisibleInsideMask);
 
-            Vector2 Map(Vector2 point) {
+            Vector2 Map(Vector3 point) {
                 Vector2 local = clip.transform.InverseTransformPoint(point);
                 if (renderer != null && renderer.flipX) local.x = -local.x;
                 if (renderer != null && renderer.flipY) local.y = -local.y;
@@ -93,12 +93,13 @@ namespace RiseOn.Paint {
         }
 
         protected override void SetupEditor() {
+#if UNITY_EDITOR
             base.SetupEditor();
             if (target != null) return;
-            this.RecordForUndo();
-            target = GetComponent<SpriteRenderer>();
-            if (target == null) target = gameObject.AddComponentUndo<SpriteRenderer>();
-            this.MarkDirty();
+            var renderer = GetComponent<SpriteRenderer>();
+            if (renderer == null) renderer = gameObject.AddComponentUndo<SpriteRenderer>();
+            PaintAuthoring.SetTarget(this, renderer);
+#endif
         }
     }
 }

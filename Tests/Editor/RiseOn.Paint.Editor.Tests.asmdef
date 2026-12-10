@@ -2,7 +2,8 @@
   "name": "RiseOn.Paint.Editor.Tests",
   "rootNamespace": "RiseOn.Paint.Editor.Tests",
   "references": [
-    "RiseOn.Paint"
+    "RiseOn.Paint",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [
     "Editor"

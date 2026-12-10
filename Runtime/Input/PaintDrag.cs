@@ -1,12 +1,11 @@
-﻿using System.Collections.Generic;
-using Sirenix.OdinInspector;
+﻿using Sirenix.OdinInspector;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
 namespace RiseOn.Paint {
     [AddComponentMenu("RiseOn/Paint/Paint Drag")]
     public class PaintDrag : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IDragHandler, IEndDragHandler {
-        public enum DragMode { DrawOnSurface, DragBrush }
+        private enum DragMode { DrawOnSurface, DragBrush }
 
         [SerializeField] private DragMode mode;
         [SerializeField, Required] private PaintSurface surface;
@@ -20,18 +19,21 @@ namespace RiseOn.Paint {
         [SerializeField] private float angleDegrees;
         [SerializeField] private PressureMode pressureMode;
 
-        private struct Pointer {
-            internal PaintStroke stroke;
-            internal Brush brush;
-            internal int retryFrame;
-            internal Camera camera;
-            internal PaintSample2D pending;
-            internal bool retry, released;
-            internal Vector2 offset;
+        private struct PendingSample {
+            internal PaintSample2D point;
+            internal bool split;
         }
 
-        private readonly Dictionary<int, Pointer> pointers = new(4);
-        private readonly int[] ids = new int[4];
+        private sealed class Pointer {
+            internal readonly PendingSample[] pending = new PendingSample[16];
+            internal PaintStroke stroke;
+            internal Camera camera;
+            internal Vector2 offset;
+            internal int id, head, count;
+            internal bool active, released, splitNext;
+        }
+
+        private readonly Pointer[] pointers = { new(), new(), new(), new() };
         public PaintStatus InputStatus { get; private set; }
 
         public virtual void OnPointerDown(PointerEventData data) {
@@ -39,13 +41,20 @@ namespace RiseOn.Paint {
                 InputStatus = PaintStatus.InvalidSetup;
                 return;
             }
-            if (pointers.ContainsKey(data.pointerId)) return;
-            if (pointers.Count >= (mode == DragMode.DragBrush ? 1 : 4)) {
+            if (FindPointer(data.pointerId) != null) return;
+            Pointer pointer = null;
+            var limit = mode is DragMode.DragBrush ? 1 : pointers.Length;
+            for (var i = 0; i < limit; i++) {
+                if (pointers[i].active) continue;
+                pointer = pointers[i];
+                break;
+            }
+            if (pointer == null) {
                 InputStatus = PaintStatus.BudgetExceeded;
                 return;
             }
-            var pointer = new Pointer { camera = data.pressEventCamera };
-            if (mode == DragMode.DragBrush) {
+            pointer.camera = data.pressEventCamera;
+            if (mode is DragMode.DragBrush) {
                 if (!PointerToWorld(data.position, pointer.camera, out var world)) {
                     InputStatus = PaintStatus.InvalidSetup;
                     return;
@@ -53,11 +62,11 @@ namespace RiseOn.Paint {
                 pointer.offset = (Vector2)transform.position - world;
             }
             var brush = new Brush(radius, hardness, spacing, color.linear, opacity, blend, stamp, angleDegrees, pressureMode);
-            pointer.brush = brush;
             InputStatus = surface.BeginStroke(brush, out pointer.stroke);
             if (!Accepted(InputStatus)) return;
-            pointers.Add(data.pointerId, pointer);
-            if (mode == DragMode.DrawOnSurface) Move(data);
+            pointer.id = data.pointerId;
+            pointer.active = true;
+            if (mode is DragMode.DrawOnSurface) Move(data);
         }
 
         public virtual void OnDrag(PointerEventData data) => Move(data);
@@ -65,14 +74,12 @@ namespace RiseOn.Paint {
         public virtual void OnPointerUp(PointerEventData data) => End(data.pointerId);
 
         private void Move(PointerEventData data) {
-            if (surface == null || !pointers.TryGetValue(data.pointerId, out var pointer) || pointer.released) return;
-            if (pointer.retry && !Retry(ref pointer)) {
-                pointers[data.pointerId] = pointer;
-                return;
-            }
+            var pointer = FindPointer(data.pointerId);
+            if (surface == null || pointer == null || pointer.released) return;
             var position = data.position;
-            if (mode == DragMode.DragBrush) {
+            if (mode is DragMode.DragBrush) {
                 if (!PointerToWorld(position, pointer.camera, out var world)) {
+                    pointer.splitNext = true;
                     InputStatus = PaintStatus.InvalidSetup;
                     return;
                 }
@@ -80,68 +87,77 @@ namespace RiseOn.Paint {
                 transform.position = new Vector3(p.x, p.y, transform.position.z);
                 position = RectTransformUtility.WorldToScreenPoint(pointer.camera, transform.position);
             }
-            var pressure = data.pressure > 0 ? data.pressure : 1;
-            pointer.pending = new PaintSample2D(position, pressure);
-            Retry(ref pointer);
-            pointers[data.pointerId] = pointer;
+            Drain(pointer);
+            if (!pointer.active) return;
+            var sample = new PendingSample {
+                point = new PaintSample2D(position, data.pressure > 0 ? data.pressure : 1),
+                split = pointer.splitNext
+            };
+            pointer.splitNext = false;
+            if (pointer.count == pointer.pending.Length) {
+                // Preserve the FIFO prefix. The newest point starts a new segment after the lost tail.
+                sample.split = true;
+                pointer.pending[(pointer.head + pointer.count - 1) % pointer.pending.Length] = sample;
+                InputStatus = PaintStatus.BudgetExceeded;
+                return;
+            }
+            pointer.pending[(pointer.head + pointer.count++) % pointer.pending.Length] = sample;
+            Drain(pointer);
         }
 
-        private bool Retry(ref Pointer pointer) {
-            if (pointer.retry && Time.frameCount - pointer.retryFrame > 8) {
-                surface.EndStroke(pointer.stroke);
-                pointer.stroke = default;
+        private void Drain(Pointer pointer) {
+            while (pointer.count > 0) {
+                var sample = pointer.pending[pointer.head];
+                if (sample.split) surface.BreakStroke(pointer.stroke);
+                InputStatus = surface.PaintScreen(pointer.stroke, sample.point, pointer.camera);
+                if (InputStatus is PaintStatus.BudgetExceeded or PaintStatus.Recovering) return;
+                if (!Accepted(InputStatus)) {
+                    Release(pointer);
+                    return;
+                }
+                pointer.head = (pointer.head + 1) % pointer.pending.Length;
+                pointer.count--;
             }
-            if (pointer.stroke.Owner == null) {
-                InputStatus = surface.BeginStroke(pointer.brush, out pointer.stroke);
-                if (!Accepted(InputStatus)) return false;
-            }
-            var waited = pointer.retry;
-            InputStatus = surface.PaintScreen(pointer.stroke, pointer.pending, pointer.camera);
-            pointer.retry = InputStatus == PaintStatus.BudgetExceeded;
-            if (pointer.retry && !waited) pointer.retryFrame = Time.frameCount;
-            return Accepted(InputStatus);
+            if (pointer.released) Release(pointer);
         }
 
         protected virtual void Update() {
-            if (surface == null) return;
-            var count = CopyIds();
-            for (var i = 0; i < count; i++) {
-                var id = ids[i];
-                var pointer = pointers[id];
-                if (!pointer.retry) continue;
-                Retry(ref pointer);
-                if (pointer.released && !pointer.retry) {
-                    surface.EndStroke(pointer.stroke);
-                    pointers.Remove(id);
-                } else pointers[id] = pointer;
+            if (surface == null) {
+                Cancel();
+                return;
             }
+            foreach (var pointer in pointers)
+                if (pointer.active && pointer.count > 0) Drain(pointer);
+        }
+
+        private Pointer FindPointer(int id) {
+            foreach (var pointer in pointers)
+                if (pointer.active && pointer.id == id) return pointer;
+            return null;
         }
 
         private void End(int id) {
-            if (!pointers.TryGetValue(id, out var pointer)) return;
-            if (pointer.retry) {
-                pointer.released = true;
-                pointers[id] = pointer;
-                return;
-            }
-            if (surface != null) surface.EndStroke(pointer.stroke);
-            pointers.Remove(id);
+            var pointer = FindPointer(id);
+            if (pointer == null) return;
+            pointer.released = true;
+            if (pointer.count == 0 || surface == null) Release(pointer);
         }
 
         protected virtual void OnDisable() => Cancel();
         protected virtual void OnApplicationFocus(bool focus) { if (!focus) Cancel(); }
         protected virtual void OnApplicationPause(bool pause) { if (pause) Cancel(); }
 
-        private int CopyIds() {
-            var count = 0;
-            foreach (var id in pointers.Keys) ids[count++] = id;
-            return count;
+        private void Cancel() {
+            foreach (var pointer in pointers)
+                if (pointer.active) Release(pointer);
         }
 
-        private void Cancel() {
-            if (surface != null)
-                foreach (var pointer in pointers.Values) surface.EndStroke(pointer.stroke);
-            pointers.Clear();
+        private void Release(Pointer pointer) {
+            if (surface != null) surface.EndStroke(pointer.stroke);
+            pointer.stroke = default;
+            pointer.camera = null;
+            pointer.active = pointer.released = pointer.splitNext = false;
+            pointer.count = pointer.head = 0;
         }
 
         protected virtual bool PointerToWorld(Vector2 position, Camera camera, out Vector2 world) =>
@@ -153,7 +169,9 @@ namespace RiseOn.Paint {
 
         [Button("Setup Editor")]
         protected virtual void SetupEditor() {
-            if (surface == null) surface = GetComponent<PaintSurface>();
+#if UNITY_EDITOR
+            if (surface == null) PaintAuthoring.SetTarget(this, GetComponent<PaintSurface>());
+#endif
         }
     }
 
@@ -162,7 +180,7 @@ namespace RiseOn.Paint {
             world = default;
             if (transform is RectTransform rect) {
                 var canvas = rect.GetComponentInParent<Canvas>();
-                if (camera == null && (canvas == null || canvas.renderMode != RenderMode.ScreenSpaceOverlay)) return false;
+                if (camera == null && (canvas == null || canvas.renderMode is not RenderMode.ScreenSpaceOverlay)) return false;
                 if (!RectTransformUtility.ScreenPointToWorldPointInRectangle(rect.parent as RectTransform ?? rect,
                     position, camera, out var point)) return false;
                 world = point;

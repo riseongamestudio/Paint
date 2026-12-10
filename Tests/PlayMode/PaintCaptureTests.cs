@@ -1,4 +1,4 @@
-﻿#if RISEON_PAINT_TEST_PNG
+﻿#if PAINT_SUPPORT_IMAGECONVERSION
 using System;
 using System.Collections;
 using System.Diagnostics;
@@ -69,6 +69,8 @@ namespace RiseOn.Paint.Tests {
                 Assert.That(reveal.Texture, Is.Not.Null);
                 Assert.That(ui.Texture, Is.Not.Null);
                 Assert.That(surface.Texture, Is.Not.Null);
+                yield return PaintWipeTests.WaitReady(wipe);
+                yield return PaintWipeTests.WaitReady(reveal);
                 using var marker = ProfilerRecorder.StartNew(ProfilerCategory.Render, "RiseOn.Paint.Flush", 120);
                 var times = new double[90];
                 var clock = Stopwatch.StartNew();
@@ -80,7 +82,7 @@ namespace RiseOn.Paint.Tests {
                     wipe.Stroke(new Vector2(-3.45f, .7f), new Vector2(-2.4f + x * .4f, 2.55f), .23f, .4f, WipeMode.Erase);
                     reveal.Stroke(new Vector2(2, .7f), new Vector2(3.1f + x * .4f, 2.48f), .25f, .5f, WipeMode.Reveal);
                     Dab(ui, new Brush(34, .8f, color: new Color(.75f, .07f, .02f, .75f)), new Vector2(t, .54f + .21f * Mathf.Sin(t * 10)));
-                    if (surface.BeginStroke(new Brush(.26f, .8f, color: new Color(.03f, .38f, .8f)), out var stroke) == PaintStatus.Ready) {
+                    if (surface.BeginStroke(new Brush(.26f, .8f, color: new Color(.03f, .38f, .8f)), out var stroke) is PaintStatus.Ready) {
                         surface.PaintWorld(stroke, new PaintSample3D(new Vector3(x, -1 + Mathf.Sin(t * 9) * .17f, 0), Vector3.back));
                         surface.EndStroke(stroke);
                     }
@@ -140,7 +142,7 @@ namespace RiseOn.Paint.Tests {
         }
 
         private static void Dab(PaintSurface surface, Brush brush, Vector2 position) {
-            if (surface.BeginStroke(brush, out var stroke) != PaintStatus.Ready) return;
+            if (surface.BeginStroke(brush, out var stroke) is not PaintStatus.Ready) return;
             surface.PaintUV(stroke, new PaintSample2D(position));
             surface.EndStroke(stroke);
         }

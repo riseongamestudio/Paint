@@ -35,12 +35,12 @@ namespace RiseOn.Paint {
         protected override PaintStatus ValidateTarget() {
             if (target == null) target = GetComponent<Image>();
             if (target == null || SourceSprite == null) return PaintStatus.InvalidSetup;
-            if (target.type != Image.Type.Simple || (SourceSprite.packed && SourceSprite.packingRotation != SpritePackingRotation.None))
+            if (target.type is not Image.Type.Simple || (SourceSprite.packed && SourceSprite.packingRotation is not SpritePackingRotation.None))
                 return PaintStatus.Unsupported;
             return PaintStatus.Ready;
         }
 
-        protected override bool MappingValid() => base.MappingValid() && target.type == Image.Type.Simple &&
+        protected override bool MappingValid() => base.MappingValid() && target.type is Image.Type.Simple &&
             target.preserveAspect == aspect && target.useSpriteMesh == spriteMesh;
 
         protected override Vector2 WorldToUV(Vector3 world) {
@@ -86,7 +86,7 @@ namespace RiseOn.Paint {
             return new WipeClip(sprite, ClipMatrix(Map(UVToWorld(Vector2.zero)),
                 Map(UVToWorld(Vector2.right)), Map(UVToWorld(Vector2.up))), .001f, true);
 
-            Vector2 Map(Vector2 point) {
+            Vector2 Map(Vector3 point) {
                 Vector2 local = clip.rectTransform.InverseTransformPoint(point);
                 var rect = clip.rectTransform.rect;
                 return (local - rect.min) / rect.size;
@@ -94,7 +94,7 @@ namespace RiseOn.Paint {
         }
 
         protected override bool CanMapScreen(Camera camera) =>
-            camera != null || (target.canvas != null && target.canvas.renderMode == RenderMode.ScreenSpaceOverlay);
+            camera != null || (target.canvas != null && target.canvas.renderMode is RenderMode.ScreenSpaceOverlay);
 
         protected override bool ScreenToWorld(Vector2 screen, Camera camera, float radius, out Vector3 world,
             out Vector3 normal, out float worldRadius) {
@@ -131,12 +131,13 @@ namespace RiseOn.Paint {
         protected override void RetireBinding(Material material) => PaintMaterialRetirement.Enqueue(material);
 
         protected override void SetupEditor() {
+#if UNITY_EDITOR
             base.SetupEditor();
             if (target != null) return;
-            this.RecordForUndo();
-            target = GetComponent<Image>();
-            if (target == null) target = gameObject.AddComponentUndo<Image>();
-            this.MarkDirty();
+            var renderer = GetComponent<Image>();
+            if (renderer == null) renderer = gameObject.AddComponentUndo<Image>();
+            PaintAuthoring.SetTarget(this, renderer);
+#endif
         }
     }
 }
