@@ -239,9 +239,9 @@ namespace RiseOn.Paint {
         private bool ClipMatches() {
             if (!wipePreset) return true;
             var clip = GetClip();
-            if (clip.Sprite != boundClip.Sprite || clip.Inside != boundClip.Inside || clip.Cutoff != boundClip.Cutoff) return false;
+            if (clip.sprite != boundClip.sprite || clip.inside != boundClip.inside || clip.cutoff != boundClip.cutoff) return false;
             for (var i = 0; i < 16; i++)
-                if (Mathf.Abs(clip.Matrix[i] - boundClip.Matrix[i]) > 1e-4f) return false;
+                if (Mathf.Abs(clip.matrix[i] - boundClip.matrix[i]) > 1e-4f) return false;
             return true;
         }
 

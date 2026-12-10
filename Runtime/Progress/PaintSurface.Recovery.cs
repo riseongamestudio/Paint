@@ -201,7 +201,7 @@ namespace RiseOn.Paint {
             var first = replayIndex;
             while (replayIndex < journalCount) {
                 ref var mutation = ref journal[replayIndex];
-                if (!budget.Take(ReplayCost(mutation), mutation.dab.Project)) break;
+                if (!budget.Take(ReplayCost(mutation), mutation.dab.project)) break;
                 Replay(mutation);
                 replayIndex++;
             }

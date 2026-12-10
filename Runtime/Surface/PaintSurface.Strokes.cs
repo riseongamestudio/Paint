@@ -312,7 +312,7 @@ namespace RiseOn.Paint {
             var perpendicular = Vector3.ProjectOnPlane(v, axis).normalized;
             dab = MapUV(command.brush, opacity, center, new Vector3(u.magnitude, Vector3.Dot(axis, v)) / radius,
                 new Vector3(0, Vector3.Dot(v, perpendicular)) / radius);
-            return PaintMath.Finite(center) && PaintMath.Finite(dab.X) && PaintMath.Finite(dab.Y);
+            return PaintMath.Finite(center) && PaintMath.Finite(dab.x) && PaintMath.Finite(dab.y);
         }
 
         private void PlaneBasis(out Vector3 u, out Vector3 v) {
@@ -350,9 +350,9 @@ namespace RiseOn.Paint {
         }
 
         private int Find(in PaintStroke stroke) {
-            if (stroke.Owner != this || stroke.Token == 0) return -1;
+            if (stroke.owner != this || stroke.token == 0) return -1;
             for (var i = 0; i < strokes.Length; i++)
-                if (strokes[i].token == stroke.Token) return i;
+                if (strokes[i].token == stroke.token) return i;
             return -1;
         }
 

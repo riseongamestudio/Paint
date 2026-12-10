@@ -24,11 +24,11 @@ namespace RiseOn.Paint {
             reductionBytes = bytes;
             w = Texture.width;
             h = Texture.height;
-            const GraphicsFormat format = GraphicsFormat.R8G8B8A8_UNorm;
+            const GraphicsFormat ReductionFormat = GraphicsFormat.R8G8B8A8_UNorm;
             do {
                 w = (w + 1) / 2;
                 h = (h + 1) / 2;
-                reductions.Add(Make(new Vector2Int(w * 2, h), format, false, "Paint Reduction", FilterMode.Point));
+                reductions.Add(Make(new Vector2Int(w * 2, h), ReductionFormat, false, "Paint Reduction", FilterMode.Point));
             } while (w > 1 || h > 1);
             progressResult = reductions[reductions.Count - 1];
         }

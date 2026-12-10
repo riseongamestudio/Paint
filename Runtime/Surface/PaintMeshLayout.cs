@@ -21,11 +21,13 @@ namespace RiseOn.Paint {
         }
 
         private readonly struct Triangle {
-            internal readonly Vector2 A, B, C, Min, Max;
+            internal readonly Vector2 a, b, c, min, max;
             internal Triangle(Vector2 a, Vector2 b, Vector2 c) {
-                A = a; B = b; C = c;
-                Min = Vector2.Min(a, Vector2.Min(b, c));
-                Max = Vector2.Max(a, Vector2.Max(b, c));
+                this.a = a;
+                this.b = b;
+                this.c = c;
+                min = Vector2.Min(a, Vector2.Min(b, c));
+                max = Vector2.Max(a, Vector2.Max(b, c));
             }
         }
 
@@ -53,19 +55,19 @@ namespace RiseOn.Paint {
             for (var i = 0; i < triangles.Length; i++) {
                 var a = indices[i * 3]; var b = indices[i * 3 + 1]; var c = indices[i * 3 + 2];
                 var triangle = new Triangle(coords[a], coords[b], coords[c]);
-                if (!Valid(triangle.A, a) || !Valid(triangle.B, b) || !Valid(triangle.C, c) ||
-                    Mathf.Abs(Cross(triangle.B - triangle.A, triangle.C - triangle.A)) < 1e-12f ||
+                if (!Valid(triangle.a, a) || !Valid(triangle.b, b) || !Valid(triangle.c, c) ||
+                    Mathf.Abs(Cross(triangle.b - triangle.a, triangle.c - triangle.a)) < 1e-12f ||
                     Vector3.Cross(vertices[b] - vertices[a], vertices[c] - vertices[a]).sqrMagnitude < 1e-20f) {
                     error = $"Slot {slot}, triangle {i}: degenerate geometry, normal or UV atlas border.";
                     return false;
                 }
                 triangles[i] = triangle;
                 roots[i] = i;
-                Edge(triangle.A, triangle.B, i);
-                Edge(triangle.B, triangle.C, i);
-                Edge(triangle.C, triangle.A, i);
-                var min = Bucket(triangle.Min);
-                var max = Bucket(triangle.Max);
+                Edge(triangle.a, triangle.b, i);
+                Edge(triangle.b, triangle.c, i);
+                Edge(triangle.c, triangle.a, i);
+                var min = Bucket(triangle.min);
+                var max = Bucket(triangle.max);
                 for (var y = min.y; y <= max.y; y++)
                 for (var x = min.x; x <= max.x; x++) {
                     var bucket = buckets[y * Buckets + x] ??= new List<int>();
@@ -85,8 +87,8 @@ namespace RiseOn.Paint {
             for (var i = 0; i < triangles.Length; i++) {
                 var root = Root(i);
                 var t = triangles[i];
-                var min = Vector2Int.Max(Vector2Int.zero, Vector2Int.FloorToInt(t.Min * size));
-                var max = Vector2Int.Min(size - Vector2Int.one, Vector2Int.CeilToInt(t.Max * size));
+                var min = Vector2Int.Max(Vector2Int.zero, Vector2Int.FloorToInt(t.min * size));
+                var max = Vector2Int.Min(size - Vector2Int.one, Vector2Int.CeilToInt(t.max * size));
                 for (var y = min.y; y <= max.y; y++)
                 for (var x = min.x; x <= max.x; x++) {
                     var p = new Vector2((x + .5f) / size.x, (y + .5f) / size.y);
@@ -133,22 +135,22 @@ namespace RiseOn.Paint {
         private static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
 
         private static bool Contains(in Triangle t, Vector2 p) {
-            var a = Cross(t.B - t.A, p - t.A);
-            var b = Cross(t.C - t.B, p - t.B);
-            var c = Cross(t.A - t.C, p - t.C);
+            var a = Cross(t.b - t.a, p - t.a);
+            var b = Cross(t.c - t.b, p - t.b);
+            var c = Cross(t.a - t.c, p - t.c);
             return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0);
         }
 
         private static bool Overlaps(in Triangle t, in Triangle u) {
-            if (t.Max.x <= u.Min.x || u.Max.x <= t.Min.x || t.Max.y <= u.Min.y || u.Max.y <= t.Min.y) return false;
-            return !Separated(t, u, t.A, t.B) && !Separated(t, u, t.B, t.C) && !Separated(t, u, t.C, t.A) &&
-                !Separated(t, u, u.A, u.B) && !Separated(t, u, u.B, u.C) && !Separated(t, u, u.C, u.A);
+            if (t.max.x <= u.min.x || u.max.x <= t.min.x || t.max.y <= u.min.y || u.max.y <= t.min.y) return false;
+            return !Separated(t, u, t.a, t.b) && !Separated(t, u, t.b, t.c) && !Separated(t, u, t.c, t.a) &&
+                !Separated(t, u, u.a, u.b) && !Separated(t, u, u.b, u.c) && !Separated(t, u, u.c, u.a);
         }
 
         private static bool Separated(in Triangle t, in Triangle u, Vector2 from, Vector2 to) {
             var edge = (to - from).normalized;
-            var a = Cross(edge, t.A - from); var b = Cross(edge, t.B - from); var c = Cross(edge, t.C - from);
-            var d = Cross(edge, u.A - from); var e = Cross(edge, u.B - from); var f = Cross(edge, u.C - from);
+            var a = Cross(edge, t.a - from); var b = Cross(edge, t.b - from); var c = Cross(edge, t.c - from);
+            var d = Cross(edge, u.a - from); var e = Cross(edge, u.b - from); var f = Cross(edge, u.c - from);
             return Mathf.Max(a, Mathf.Max(b, c)) <= Mathf.Min(d, Mathf.Min(e, f)) + Epsilon ||
                 Mathf.Max(d, Mathf.Max(e, f)) <= Mathf.Min(a, Mathf.Min(b, c)) + Epsilon;
         }

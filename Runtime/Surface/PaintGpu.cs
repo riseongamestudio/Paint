@@ -6,33 +6,49 @@ using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint {
     internal readonly struct PaintDab {
-        internal readonly Brush Brush;
-        internal readonly float Opacity, Radius;
-        internal readonly Vector2 UV;
-        internal readonly Vector2 X, Y;
-        internal readonly Vector3 Center, Normal;
-        internal readonly Matrix4x4 Matrix;
-        internal readonly bool Project;
+        internal readonly Brush brush;
+        internal readonly float opacity, radius;
+        internal readonly Vector2 uv;
+        internal readonly Vector2 x, y;
+        internal readonly Vector3 center, normal;
+        internal readonly Matrix4x4 matrix;
+        internal readonly bool project;
 
         internal PaintDab(in Brush brush, float opacity, Vector2 uv, Vector2 x, Vector2 y) {
-            Brush = brush; Opacity = opacity; UV = uv; X = x; Y = y;
-            Radius = 0; Center = Normal = default; Matrix = default; Project = false;
+            this.brush = brush;
+            this.opacity = opacity;
+            this.uv = uv;
+            this.x = x;
+            this.y = y;
+            radius = 0;
+            center = normal = default;
+            matrix = default;
+            project = false;
         }
 
         internal PaintDab(in Brush brush, float opacity, Vector3 center, Vector3 normal, float radius, Matrix4x4 matrix) {
-            Brush = brush; Opacity = opacity; Center = center; Normal = normal; Radius = radius; Matrix = matrix;
-            UV = X = Y = default; Project = true;
+            this.brush = brush;
+            this.opacity = opacity;
+            this.center = center;
+            this.normal = normal;
+            this.radius = radius;
+            this.matrix = matrix;
+            uv = x = y = default;
+            project = true;
         }
     }
 
     internal readonly struct WipeClip {
-        internal readonly Sprite Sprite;
-        internal readonly Matrix4x4 Matrix;
-        internal readonly float Cutoff;
-        internal readonly bool Inside;
+        internal readonly Sprite sprite;
+        internal readonly Matrix4x4 matrix;
+        internal readonly float cutoff;
+        internal readonly bool inside;
 
         internal WipeClip(Sprite sprite, Matrix4x4 matrix, float cutoff, bool inside) {
-            Sprite = sprite; Matrix = matrix; Cutoff = cutoff; Inside = inside;
+            this.sprite = sprite;
+            this.matrix = matrix;
+            this.cutoff = cutoff;
+            this.inside = inside;
         }
 
         internal static WipeClip None => new(null, Matrix4x4.identity, 0, true);
@@ -113,7 +129,7 @@ namespace RiseOn.Paint {
                 var physical = PickFormat(color, wipe);
                 var bpp = physical is GraphicsFormat.R8_UNorm ? 1 : 4;
                 var shapeBytes = (long)size.x * size.y * bpp;
-                var clipSize = clip.Sprite == null ? Vector2Int.zero : Fit(clip.Sprite.rect.size, setup.MaxMaskSize);
+                var clipSize = clip.sprite == null ? Vector2Int.zero : Fit(clip.sprite.rect.size, setup.MaxMaskSize);
                 var bytes = shapeBytes * (wipe ? 3 : 2) + (long)clipSize.x * clipSize.y * bpp;
                 long mipCost = 0;
                 if (wipe) {
@@ -139,7 +155,7 @@ namespace RiseOn.Paint {
                 Texture = Make(size, physical, wipe, "Paint Texture");
                 Mip = wipe ? Mathf.Max(0, Texture.mipmapCount - 1 - setup.ReadbackMipOffset) : 0;
                 spriteData = sprite != null ? new PaintSpriteGeometry(sprite, stamp, physical, size) : null;
-                if (clip.Sprite != null) clipData = new PaintSpriteGeometry(clip.Sprite, stamp, physical, clipSize);
+                if (clip.sprite != null) clipData = new PaintSpriteGeometry(clip.sprite, stamp, physical, clipSize);
                 shape = wipe || spriteData == null ? Make(size, physical, wipe, "Paint Shape") : spriteData.Alpha;
                 if (!wipe) {
                     scratchLease = Scratch.Acquire(size, physical, shapeBytes);
@@ -148,8 +164,8 @@ namespace RiseOn.Paint {
                 stamp.SetVector("_TexSize", sizeVector);
                 stamp.SetTexture("_SpriteTex", spriteData?.Alpha ?? Texture2D.whiteTexture as Texture);
                 stamp.SetTexture("_ClipTex", clipData?.Alpha ?? Texture2D.whiteTexture as Texture);
-                stamp.SetVector("_ClipParams", new Vector4(clip.Cutoff, clip.Inside ? 1 : 0));
-                stamp.SetMatrix("_ClipMatrix", clip.Matrix);
+                stamp.SetVector("_ClipParams", new Vector4(clip.cutoff, clip.inside ? 1 : 0));
+                stamp.SetMatrix("_ClipMatrix", clip.matrix);
                 if (wipe) {
                     Target(shape, false);
                     Draw(stamp, 2, Matrix4x4.identity);
@@ -183,14 +199,14 @@ namespace RiseOn.Paint {
         }
 
         internal static GraphicsFormat PickFormat(bool color, bool wipe) {
-            const GraphicsFormat r = GraphicsFormat.R8_UNorm;
-            const GraphicsFormat rgba = GraphicsFormat.R8G8B8A8_UNorm;
-            var mask = !color && Supports(r, wipe);
-            var colorTarget = Supports(rgba, wipe);
+            const GraphicsFormat R8 = GraphicsFormat.R8_UNorm;
+            const GraphicsFormat Rgba8 = GraphicsFormat.R8G8B8A8_UNorm;
+            var mask = !color && Supports(R8, wipe);
+            var colorTarget = Supports(Rgba8, wipe);
             if (mask && (!SystemInfo.supportsAsyncGPUReadback ||
-                SystemInfo.IsFormatSupported(r, GraphicsFormatUsage.ReadPixels))) return r;
-            if (colorTarget && (!mask || SystemInfo.IsFormatSupported(rgba, GraphicsFormatUsage.ReadPixels))) return rgba;
-            if (mask) return r;
+                SystemInfo.IsFormatSupported(R8, GraphicsFormatUsage.ReadPixels))) return R8;
+            if (colorTarget && (!mask || SystemInfo.IsFormatSupported(Rgba8, GraphicsFormatUsage.ReadPixels))) return Rgba8;
+            if (mask) return R8;
             throw new NotSupportedException("No renderable linear Paint format.");
         }
 
@@ -255,18 +271,18 @@ namespace RiseOn.Paint {
         }
 
         internal RectInt Bounds(in PaintDab dab) {
-            if (dab.Project) return new RectInt(0, 0, Texture.width, Texture.height);
-            var x = new Vector2(dab.X.x, dab.Y.x);
-            var y = new Vector2(dab.X.y, dab.Y.y);
+            if (dab.project) return new RectInt(0, 0, Texture.width, Texture.height);
+            var x = new Vector2(dab.x.x, dab.y.x);
+            var y = new Vector2(dab.x.y, dab.y.y);
             var determinant = x.x * y.y - x.y * y.x;
             if (Mathf.Abs(determinant) < 1e-18f) return default;
             var xInv = new Vector2(y.y, -y.x) / determinant;
             var yInv = new Vector2(-x.y, x.x) / determinant;
-            var square = dab.Brush.Stamp != null;
+            var square = dab.brush.Stamp != null;
             var extent = new Vector2(square ? Mathf.Abs(xInv.x) + Mathf.Abs(xInv.y) : xInv.magnitude,
                 square ? Mathf.Abs(yInv.x) + Mathf.Abs(yInv.y) : yInv.magnitude);
-            var min = Vector2.Scale(dab.UV - extent, new Vector2(sizeVector.x, sizeVector.y));
-            var max = Vector2.Scale(dab.UV + extent, new Vector2(sizeVector.x, sizeVector.y));
+            var min = Vector2.Scale(dab.uv - extent, new Vector2(sizeVector.x, sizeVector.y));
+            var max = Vector2.Scale(dab.uv + extent, new Vector2(sizeVector.x, sizeVector.y));
             return new RectInt {
                 xMin = Mathf.FloorToInt(Mathf.Clamp(min.x, 0, Texture.width)),
                 yMin = Mathf.FloorToInt(Mathf.Clamp(min.y, 0, Texture.height)),
@@ -283,28 +299,28 @@ namespace RiseOn.Paint {
             props.SetTexture("_Previous", scratch);
             props.SetTexture("_Shape", shape);
             props.SetFloat("_Mode", color ? 1 : 0);
-            props.SetVector("_BrushColor", dab.Brush.Color);
-            props.SetVector("_BrushParams", new Vector4(dab.Brush.Hardness, dab.Opacity, (int)dab.Brush.Blend, .25f * dab.Radius));
-            props.SetFloat("_UseTip", dab.Brush.Stamp != null ? 1 : 0);
-            props.SetTexture("_Tip", dab.Brush.Stamp != null ? dab.Brush.Stamp : Texture2D.whiteTexture);
+            props.SetVector("_BrushColor", dab.brush.Color);
+            props.SetVector("_BrushParams", new Vector4(dab.brush.Hardness, dab.opacity, (int)dab.brush.Blend, .25f * dab.radius));
+            props.SetFloat("_UseTip", dab.brush.Stamp != null ? 1 : 0);
+            props.SetTexture("_Tip", dab.brush.Stamp != null ? dab.brush.Stamp : Texture2D.whiteTexture);
             Target(Texture);
-            if (dab.Project) {
-                var n = dab.Normal;
+            if (dab.project) {
+                var n = dab.normal;
                 var axis = Mathf.Abs(n.x) < .99f ? Vector3.right : Vector3.up;
-                var x = Vector3.ProjectOnPlane(axis, n).normalized / dab.Radius;
+                var x = Vector3.ProjectOnPlane(axis, n).normalized / dab.radius;
                 var y = Vector3.Cross(n, x);
-                Rotate(dab.Brush.AngleDegrees, ref x, ref y);
-                props.SetVector("_WorldCenter", dab.Center);
+                Rotate(dab.brush.AngleDegrees, ref x, ref y);
+                props.SetVector("_WorldCenter", dab.center);
                 props.SetVector("_WorldNormal", n);
                 props.SetVector("_WorldX", x);
                 props.SetVector("_WorldY", y);
-                props.SetMatrix("_PaintObject", dab.Matrix);
-                props.SetMatrix("_PaintNormal", dab.Matrix.inverse.transpose);
+                props.SetMatrix("_PaintObject", dab.matrix);
+                props.SetMatrix("_PaintNormal", dab.matrix.inverse.transpose);
                 props.SetFloat("_UvChannel", channel);
                 cmd.DrawMesh(mesh, Matrix4x4.identity, writer, slot, 3, props);
             } else {
-                props.SetVector("_Qx", new Vector4(dab.X.x, dab.X.y, -Vector2.Dot(dab.X, dab.UV), 0));
-                props.SetVector("_Qy", new Vector4(dab.Y.x, dab.Y.y, -Vector2.Dot(dab.Y, dab.UV), 0));
+                props.SetVector("_Qx", new Vector4(dab.x.x, dab.x.y, -Vector2.Dot(dab.x, dab.uv), 0));
+                props.SetVector("_Qy", new Vector4(dab.y.x, dab.y.y, -Vector2.Dot(dab.y, dab.uv), 0));
                 Draw(writer, 2, roi);
             }
             meshDirty |= mesh != null;

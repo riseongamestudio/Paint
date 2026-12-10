@@ -76,12 +76,12 @@ namespace RiseOn.Paint {
     }
 
     public readonly struct PaintStroke {
-        internal readonly PaintSurface Owner;
-        internal readonly ulong Token;
+        internal readonly PaintSurface owner;
+        internal readonly ulong token;
 
         internal PaintStroke(PaintSurface owner, ulong token) {
-            Owner = owner;
-            Token = token;
+            this.owner = owner;
+            this.token = token;
         }
     }
 
