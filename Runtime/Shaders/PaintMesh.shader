@@ -44,8 +44,8 @@ Shader "RiseOn/Paint/Mesh"
             {
                 float4 baseColor = tex2D(_BaseMap, i.baseUV);
                 float4 paint = tex2Dlod(_PaintTex, float4(i.paintUV, 0, 0));
-                float3 rgb = _PaintMode > 1.5 ? PaintComposite(baseColor.rgb, paint) : baseColor.rgb;
-                return float4(rgb * _BaseColor.rgb, min(baseColor.a * _BaseColor.a, _PaintMode > 1.5 ? 1 : paint.r));
+                float3 rgb = _PaintMode > 1.5 ? PaintComposite(baseColor.rgb, paint, _BaseColor.rgb) : baseColor.rgb * _BaseColor.rgb;
+                return float4(rgb, min(baseColor.a * _BaseColor.a, _PaintMode > 1.5 ? 1 : paint.r));
             }
             ENDCG
         }

@@ -83,7 +83,7 @@ Shader "RiseOn/Paint/Sprite"
                 if (_PaintMode > 1.5)
                 {
                     half4 baseColor = CommonUnlitFragment(input, half4(1, 1, 1, 1));
-                    col.rgb = PaintComposite(baseColor.rgb, paint) * input.color.rgb;
+                    col.rgb = PaintComposite(baseColor.rgb, paint, input.color.rgb);
                 }
                 col.a = PaintAlpha(col.a, paint.r, _PaintMode);
                 return col;

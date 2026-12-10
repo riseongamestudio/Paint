@@ -126,7 +126,7 @@ namespace RiseOn.Paint.Tests {
             return texture;
         }
 
-        private static void Set(Component obj, string name, object value) {
+        internal static void Set(Component obj, string name, object value) {
             for (var type = obj.GetType(); type != null; type = type.BaseType) {
                 var field = type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
                 if (field == null) continue;

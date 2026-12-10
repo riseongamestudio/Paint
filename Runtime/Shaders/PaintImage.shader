@@ -120,7 +120,7 @@ Shader "RiseOn/Paint/Image"
                 half4 color = IN.color * baseColor;
                 float2 uv = float2(dot(_MaskUVX, float4(IN.texcoord, 0, 1)), dot(_MaskUVY, float4(IN.texcoord, 0, 1)));
                 float4 paint = tex2Dlod(_PaintTex, float4(uv, 0, 0));
-                if (_PaintMode > 1.5) color.rgb = PaintComposite(baseColor.rgb, paint) * IN.color.rgb;
+                if (_PaintMode > 1.5) color.rgb = PaintComposite(baseColor.rgb, paint, IN.color.rgb);
                 color.a = PaintAlpha(color.a, paint.r, _PaintMode);
 
                 #ifdef UNITY_UI_CLIP_RECT
