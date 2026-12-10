@@ -1,5 +1,9 @@
 # Thay đổi Paint
 
+## [Unreleased]
+
+- Khai báo module Tilemap để native SpriteMask không bị Unity 6000.3 loại khỏi player IL2CPP khi Strip Engine Code bật (UUM-138419).
+
 ## [1.0.0] - 2026-12-10
 
 - Thêm surface SpriteRenderer, uGUI Image và mesh tĩnh.

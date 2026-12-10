@@ -74,6 +74,7 @@ Qua `IWipeTarget`, chờ `Status is PaintStatus.Ready` và `HasProgress` trướ
 ## Yêu cầu
 
 - Unity 6000.3.
+- Module Tilemap được khai báo để giữ native SpriteMask trong player IL2CPP của Unity 6000.3 khi Strip Engine Code bật ([UUM-138419](https://issuetracker.unity.com/issues/19213)). Dev không cần thêm Tilemap vào scene hoặc tắt stripping.
 - Dùng Universal Renderer để hiển thị mesh. Canvas và SpriteRenderer dùng được trên Renderer2D. GPU cần format UNorm render/sample/filter; đo và checkpoint dùng Async GPU Readback.
 - Mesh cần Read/Write. Sprite nguồn dùng texture import thông thường. Atlas uGUI dùng sprite không xoay.
 
@@ -86,6 +87,7 @@ Qua `IWipeTarget`, chờ `Status is PaintStatus.Ready` và `HasProgress` trướ
 | `com.unity.modules.ui` | 1.0.0 | Unity built-in | API hiển thị Canvas |
 | `com.unity.modules.physics` | 1.0.0 | Unity built-in | Raycast, collider và vật che khi vẽ mesh |
 | `com.unity.modules.physics2d` | 1.0.0 | Unity built-in | Pointer raycast cho Sprite dùng Collider2D |
+| `com.unity.modules.tilemap` | 1.0.0 | Unity built-in | Giữ native SpriteMask khi IL2CPP Strip Engine Code trên Unity 6000.3 |
 | Odin Inspector | 3.x, define `ODIN_INSPECTOR` | Import từ Sirenix hoặc Unity Asset Store | Inspector và assembly của pack |
 
 ## Lịch sử thay đổi
