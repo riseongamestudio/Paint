@@ -15,7 +15,7 @@ Shader "Hidden/RiseOn/Paint/Stamp"
     CGINCLUDE
     #include "UnityCG.cginc"
 
-    sampler2D _SpriteTex, _ExternalAlpha;
+    sampler2D _SpriteTex, _ExternalAlpha, _Snapshot;
     float _UseExternalAlpha;
     float4 _TexSize;
     float4 _Segment;
@@ -159,6 +159,14 @@ Shader "Hidden/RiseOn/Paint/Stamp"
             {
                 return lerp(tex2D(_SpriteTex, i.spriteUV).a, tex2D(_ExternalAlpha, i.spriteUV).r, _UseExternalAlpha);
             }
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vertStamp
+            #pragma fragment frag
+            fixed4 frag (v2f i) : SV_Target { return tex2D(_Snapshot, i.maskUV); }
             ENDCG
         }
     }

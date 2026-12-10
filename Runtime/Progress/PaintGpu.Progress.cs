@@ -12,7 +12,7 @@ namespace RiseOn.Paint {
         internal void PrepareReduction() {
             var w = Texture.width;
             var h = Texture.height;
-            long bytes = 8;
+            long bytes = 0;
             do {
                 w = (w + 1) / 2;
                 h = (h + 1) / 2;
@@ -74,6 +74,11 @@ namespace RiseOn.Paint {
             props.SetFloat("_Mode", color ? 1 : 0);
             props.SetFloat("_UseGoal", settings.goalTexture != null ? 1 : 0);
             props.SetTexture("_Goal", settings.goalTexture != null ? settings.goalTexture : Texture2D.blackTexture);
+        }
+
+        private bool ReductionValid() {
+            foreach (var rt in reductions) if (!rt.IsCreated()) return false;
+            return true;
         }
 
         private void FreeReduction() {

@@ -7,11 +7,11 @@ using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint {
     public abstract partial class PaintSurface : MonoBehaviour {
-        [SerializeField] private PaintFormat format;
-        [SerializeField, Min(1)] private int resolution = 512;
+        [SerializeField, HideIf(nameof(IsWipe))] private PaintFormat format;
+        [SerializeField, Min(1), HideIf(nameof(IsWipe))] private int resolution = 512;
         [SerializeField] private Texture2D initial;
-        [SerializeField, HideInInspector] private bool wipePreset;
-        [SerializeField, HideInInspector] private WipeSetup wipe = WipeSetup.Default;
+        [SerializeField, PropertyOrder(-10), LabelText("Wipe Preset")] private bool wipePreset;
+        [SerializeField, ShowIf(nameof(IsWipe)), HideLabel, InlineProperty] private WipeSetup wipe = WipeSetup.Default;
         [SerializeField] private UnityEvent onProgressThresholdReached = new();
 
         private readonly SampleCommand[] queue = new SampleCommand[256];
@@ -39,6 +39,7 @@ namespace RiseOn.Paint {
         public Texture Texture => gpu?.Texture;
         public Vector2Int TextureSize => gpu == null ? Vector2Int.zero : new Vector2Int(gpu.Texture.width, gpu.Texture.height);
         public bool HasProgress { get; private set; }
+        [ShowInInspector, ReadOnly, ProgressBar(0, 1)]
         public float Progress { get; private set; }
         public event Action<float> OnProgressChanged;
         public UnityEvent OnProgressThresholdReached => onProgressThresholdReached;
@@ -52,6 +53,7 @@ namespace RiseOn.Paint {
         protected virtual Vector2 WorldToUV(Vector3 world) => default;
         protected virtual Vector3 UVToWorld(Vector2 uv) => default;
         protected virtual float WipePixelsPerWorldUnit => 0;
+        protected virtual Vector2 WipeWorldToPixel(Vector2 world) => WorldToUV(world) * SourceSprite.rect.size;
         protected abstract bool Bind(Texture texture, Material material);
         protected abstract bool OwnsBinding(Material material);
         protected abstract void Unbind(Material material);
@@ -114,6 +116,7 @@ namespace RiseOn.Paint {
             ReleaseBinding();
             gpu?.Dispose();
             gpu = null;
+            ClearHistory();
         }
 
         protected virtual void Reset() => SetupEditor();
@@ -152,12 +155,13 @@ namespace RiseOn.Paint {
                 gpu?.Dispose();
                 gpu = null;
             }
+            var expected = generation;
             SetStatus(status);
-            OnTextureChanged?.Invoke();
+            if (generation == expected && !destroying) OnTextureChanged?.Invoke();
             return Status;
         }
 
-        private PaintStatus Prepare() {
+        private PaintStatus Prepare(bool recovering = false) {
             boundTarget = Target;
             if (Owners.TryGetValue(boundTarget, out var current) && current != this) return PaintStatus.InvalidSetup;
             var size = GetSize();
@@ -183,7 +187,8 @@ namespace RiseOn.Paint {
                 Owners[boundTarget] = this;
                 progressFailed = !gpu.CanRead;
                 ResetProgress(size);
-                if (progressFailed) return PaintStatus.ProgressUnavailable;
+                if (!recovering) PrepareRecovery();
+                if (progressFailed || resetOnLoss) return PaintStatus.ProgressUnavailable;
                 return PaintStatus.Ready;
             } catch (PaintBudgetException) {
                 return PaintStatus.BudgetExceeded;
@@ -240,7 +245,7 @@ namespace RiseOn.Paint {
             if (gpu == null) return Status;
             if (!ValidMapping()) return PaintStatus.InvalidSetup;
             if (!gpu.IsValid) return PaintStatus.Recovering;
-            return progressFailed ? PaintStatus.ProgressUnavailable : PaintStatus.Ready;
+            return progressFailed || resetOnLoss ? PaintStatus.ProgressUnavailable : PaintStatus.Ready;
         }
 
         private static bool Accepted(PaintStatus status) => status is PaintStatus.Ready or PaintStatus.ProgressUnavailable;
@@ -252,7 +257,7 @@ namespace RiseOn.Paint {
         }
 
         internal void Tick(ref PaintFrameBudget budget) {
-            if (gpu == null || !ValidMapping()) return;
+            if (destroying || !gameObject.activeInHierarchy || gpu == null || !ValidMapping()) return;
             if (!gpu.IsValid) {
                 Recover();
                 return;
@@ -265,13 +270,16 @@ namespace RiseOn.Paint {
                 AdvanceFade(ref budget, currentGeneration);
                 return;
             }
-            if (completed) return;
-            Flush(ref budget);
-            if (!paused) RequestCheckpoint();
-            if (active) RequestProgress();
+            if (!completed) Flush(ref budget);
+            if (active && !completed) RequestProgress();
+            RequestCheckpoint();
         }
 
         private void AdvanceFade(ref PaintFrameBudget budget, uint expected) {
+            if (!CanRecordMutation()) {
+                RequestCheckpoint();
+                return;
+            }
             if (!budget.Take((long)TextureSize.x * TextureSize.y, false)) return;
             var duration = wipePreset ? wipe.FadeDuration : GenericFadeDuration;
             var next = duration == 0 ? 1 : Mathf.Clamp01(fade + Time.deltaTime / duration);
@@ -288,6 +296,8 @@ namespace RiseOn.Paint {
                 return;
             }
             completed = true;
+            if (wipePreset) ClearHistory();
+            else RequestCheckpoint();
             if (!Mathf.Approximately(Progress, 1)) {
                 Progress = 1;
                 OnProgressChanged?.Invoke(1);
@@ -296,6 +306,12 @@ namespace RiseOn.Paint {
             SetStatus(PaintStatus.Completed);
             if (generation == expected && wipePreset && !destroying) enabled = false;
         }
+
+        internal bool WaitingForCheckpoint => WantsCheckpoint;
+        internal bool WaitingForProgress =>
+            gpu != null && !latched && !progressInFlight && !progressFailed && isActiveAndEnabled && !paused &&
+            (wipePreset ? baseline <= 0 || (dirty && Time.time >= nextProgress) :
+             progressMode != PaintProgressMode.Off && dirty && Time.unscaledTime >= nextProgress);
 
         private void RequestProgress() {
             if (!wipePreset) {

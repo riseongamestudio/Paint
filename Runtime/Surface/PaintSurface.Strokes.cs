@@ -20,6 +20,7 @@ namespace RiseOn.Paint {
             internal Vector3 from, to, fromNormal, toNormal;
             internal Camera camera;
             internal Matrix4x4 matrix;
+            internal Vector3 worldU, worldV;
             internal float fromPressure, toPressure, length, cursor, spacing;
             internal WipeMode mode;
             internal bool finished;
@@ -72,7 +73,7 @@ namespace RiseOn.Paint {
                 state.space = space;
                 return status;
             }
-            if (count == queue.Length) return PaintStatus.BudgetExceeded;
+            if (count == queue.Length || !CanRecordMutation()) return PaintStatus.BudgetExceeded;
             var from = state.previous ? state.position : position;
             var fromNormal = state.previous ? state.normal : normal;
             var connect = state.previous && (space != SpaceKind.World || SourceMesh == null ||
@@ -98,12 +99,18 @@ namespace RiseOn.Paint {
             var toPressure = Mathf.Clamp01(pressure);
             var cursor = connect ? state.remainder : 0;
             if (cursor <= length) {
-                Push(new SampleCommand {
+                var next = new SampleCommand {
                     space = space, brush = state.brush, from = from, to = position,
                     camera = camera, matrix = PaintTransform.localToWorldMatrix, length = length,
                     cursor = cursor, spacing = spacing, fromNormal = fromNormal, toNormal = normal,
                     fromPressure = connect ? state.pressure : toPressure, toPressure = toPressure
-                });
+                };
+                if (space == SpaceKind.World && SourceMesh == null) {
+                    next.from = WorldToUV(from);
+                    next.to = WorldToUV(position);
+                    PlaneBasis(out next.worldU, out next.worldV);
+                }
+                Push(next);
             }
             state.remainder = cursor > length ? cursor - length : spacing - (length - cursor) % spacing;
             state.space = space;
@@ -120,11 +127,8 @@ namespace RiseOn.Paint {
                 !PaintMath.Finite(radius) || !PaintMath.Finite(hardness) || radius <= 0 || (uint)mode > 1) return;
             var width = TextureSize.x;
             var scale = width / SourceSprite.rect.width;
-            var a = WorldToUV(from);
-            var b = WorldToUV(to);
-            var pix = SourceSprite.rect.size * scale;
-            a *= pix;
-            b *= pix;
+            var a = WipeWorldToPixel(from) * scale;
+            var b = WipeWorldToPixel(to) * scale;
             var r = radius * WipePixelsPerWorldUnit * scale;
             if (!PaintMath.Finite(a) || !PaintMath.Finite(b) || !PaintMath.Finite(r) || r <= 0) return;
             var ext = new Vector2(r, r);
@@ -204,15 +208,21 @@ namespace RiseOn.Paint {
                 dab = new PaintDab(command.brush, opacity, point, normal, radius, matrix);
                 return true;
             }
-            var center = WorldToUV(point);
-            var origin = UVToWorld(Vector2.zero);
-            var u = UVToWorld(Vector2.right) - origin;
-            var v = UVToWorld(Vector2.up) - origin;
+            var center = command.space == SpaceKind.World ? (Vector2)point : WorldToUV(point);
+            var u = command.worldU;
+            var v = command.worldV;
+            if (command.space == SpaceKind.Screen) PlaneBasis(out u, out v);
             var axis = u.normalized;
             var perpendicular = Vector3.ProjectOnPlane(v, axis).normalized;
             dab = MapUV(command.brush, opacity, center, new Vector3(u.magnitude, Vector3.Dot(axis, v)) / radius,
                 new Vector3(0, Vector3.Dot(v, perpendicular)) / radius);
             return PaintMath.Finite(center) && PaintMath.Finite(dab.X) && PaintMath.Finite(dab.Y);
+        }
+
+        private void PlaneBasis(out Vector3 u, out Vector3 v) {
+            var origin = UVToWorld(Vector2.zero);
+            u = UVToWorld(Vector2.right) - origin;
+            v = UVToWorld(Vector2.up) - origin;
         }
 
         private static PaintDab MapUV(in Brush brush, float opacity, Vector2 uv, Vector3 x, Vector3 y) {

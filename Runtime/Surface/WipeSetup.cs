@@ -1,5 +1,6 @@
 ﻿using System;
 using UnityEngine;
+using Sirenix.OdinInspector;
 
 namespace RiseOn.Paint {
     public enum WipeInitState { Visible, Hidden }
@@ -10,9 +11,9 @@ namespace RiseOn.Paint {
         public WipeInitState InitState;
         [Range(0, 1)] public float ProgressThreshold;
         [Min(0)] public float FadeDuration;
-        [Min(0)] public int MaxMaskSize;
-        [Min(0)] public float ReadbackInterval;
-        [Range(0, 5)] public int ReadbackMipOffset;
+        [FoldoutGroup("Advanced"), Min(0)] public int MaxMaskSize;
+        [FoldoutGroup("Advanced"), Min(0)] public float ReadbackInterval;
+        [FoldoutGroup("Advanced"), Range(0, 5)] public int ReadbackMipOffset;
 
         public static WipeSetup Default => new() {
             ProgressThreshold = .85f, FadeDuration = .25f,

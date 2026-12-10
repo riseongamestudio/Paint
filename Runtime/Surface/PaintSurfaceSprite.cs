@@ -37,11 +37,14 @@ namespace RiseOn.Paint {
 
         protected override bool MappingValid() => base.MappingValid() && target.drawMode == SpriteDrawMode.Simple;
 
-        protected override Vector2 WorldToUV(Vector3 world) {
+        protected override Vector2 WorldToUV(Vector3 world) => LocalPixel(world) / SourceSprite.rect.size;
+        protected override Vector2 WipeWorldToPixel(Vector2 world) => LocalPixel(world);
+
+        private Vector2 LocalPixel(Vector3 world) {
             Vector2 local = PaintTransform.InverseTransformPoint(world);
             if (target.flipX) local.x = -local.x;
             if (target.flipY) local.y = -local.y;
-            return (local * SourceSprite.pixelsPerUnit + SourceSprite.pivot) / SourceSprite.rect.size;
+            return local * SourceSprite.pixelsPerUnit + SourceSprite.pivot;
         }
 
         protected override Vector3 UVToWorld(Vector2 uv) {

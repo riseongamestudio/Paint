@@ -3,7 +3,8 @@
   "rootNamespace": "RiseOn.Paint.Tests",
   "references": [
     "RiseOn.Paint",
-    "UnityEngine.UI"
+    "UnityEngine.UI",
+    "RiseOn.Serializables"
   ],
   "includePlatforms": [],
   "defineConstraints": [

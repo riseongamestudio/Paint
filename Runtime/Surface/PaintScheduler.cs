@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
 
@@ -8,7 +9,8 @@ namespace RiseOn.Paint {
     internal static class PaintScheduler {
         private static readonly List<PaintSurface> Surfaces = new();
         private static int head;
-        private static int readbacks;
+        private static readonly ProfilerMarker FlushMarker = new(ProfilerCategory.Render, "RiseOn.Paint.Flush");
+        private static int progressReads, checkpointReads;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Install() {
@@ -37,17 +39,29 @@ namespace RiseOn.Paint {
             if (index >= 0) Surfaces[index] = null;
         }
 
-        internal static bool AcquireReadback() {
-            if (readbacks >= 2) return false;
-            readbacks++;
+        internal static bool AcquireReadback(bool checkpoint = false) {
+            if (progressReads + checkpointReads >= 2) return false;
+            var same = checkpoint ? checkpointReads : progressReads;
+            if (same == 1) {
+                foreach (var surface in Surfaces) {
+                    if (surface == null) continue;
+                    if (checkpoint ? surface.WaitingForProgress : surface.WaitingForCheckpoint) return false;
+                }
+            }
+            if (checkpoint) checkpointReads++;
+            else progressReads++;
             return true;
         }
 
-        internal static void ReleaseReadback() => readbacks--;
+        internal static void ReleaseReadback(bool checkpoint = false) {
+            if (checkpoint) checkpointReads--;
+            else progressReads--;
+        }
 
         private static void Tick() {
             var count = Surfaces.Count;
             if (count == 0) return;
+            using var measurement = FlushMarker.Auto();
             head %= count;
             var budget = new PaintFrameBudget();
             for (var i = 0; i < count; i++) {

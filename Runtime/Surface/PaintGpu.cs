@@ -43,6 +43,7 @@ namespace RiseOn.Paint {
         private static readonly Matrix4x4 CenterQuad = Matrix4x4.Translate(new Vector3(-.5f, -.5f, 0));
         private static Mesh quad;
         private static long allocated;
+        internal static long AllocatedTextureBytes => allocated;
         private const long TextureBudget = 48L * 1024 * 1024;
 
         private readonly CommandBuffer cmd = new() { name = "RiseOn Paint" };
@@ -51,6 +52,7 @@ namespace RiseOn.Paint {
         private readonly bool color;
         private readonly PaintSpriteGeometry spriteData, clipData;
         private readonly RenderTexture shape, scratch, donor;
+        private readonly Scratch scratchLease;
         private readonly Mesh mesh;
         private readonly int slot, channel;
         private readonly long bytesReserved;
@@ -70,7 +72,7 @@ namespace RiseOn.Paint {
         internal Matrix4x4 UVMap => spriteData == null ? Matrix4x4.identity : spriteData.Map;
         internal bool IsValid => Texture != null && Texture.IsCreated() && shape != null && shape.IsCreated() &&
             (scratch == null || scratch.IsCreated()) && (donor == null || donor.IsCreated()) &&
-            (spriteData == null || spriteData.Alpha.IsCreated()) && (clipData == null || clipData.Alpha.IsCreated());
+            (spriteData == null || spriteData.Alpha.IsCreated()) && (clipData == null || clipData.Alpha.IsCreated()) && ReductionValid();
 
         internal PaintGpu(PaintResources resources, PaintFormat format, Vector2Int size, Sprite sprite,
             bool wipe, in WipeSetup setup, in WipeClip clip, Texture2D initial, Mesh mesh, int slot, int channel) {
@@ -89,8 +91,15 @@ namespace RiseOn.Paint {
                 var bpp = physical == GraphicsFormat.R8_UNorm ? 1 : 4;
                 var shapeBytes = (long)size.x * size.y * bpp;
                 var clipSize = clip.Sprite == null ? Vector2Int.zero : Fit(clip.Sprite.rect.size, setup.MaxMaskSize);
-                var bytes = shapeBytes * 3 + (long)clipSize.x * clipSize.y * bpp;
-                if (wipe) bytes += (shapeBytes + 2) / 3;
+                var bytes = shapeBytes * (wipe ? 3 : 2) + (long)clipSize.x * clipSize.y * bpp;
+                if (wipe) {
+                    var mip = size;
+                    while (mip.x > 1 || mip.y > 1) {
+                        mip.x = Mathf.Max(1, mip.x / 2);
+                        mip.y = Mathf.Max(1, mip.y / 2);
+                        bytes += (long)mip.x * mip.y * bpp * 2;
+                    }
+                }
                 if (mesh != null) bytes += (long)size.x * size.y * 4;
                 if (bytes + allocated > TextureBudget || clipSize.x > SystemInfo.maxTextureSize || clipSize.y > SystemInfo.maxTextureSize)
                     throw new PaintBudgetException();
@@ -104,7 +113,10 @@ namespace RiseOn.Paint {
                 spriteData = sprite != null ? new PaintSpriteGeometry(sprite, stamp, physical, size) : null;
                 if (clip.Sprite != null) clipData = new PaintSpriteGeometry(clip.Sprite, stamp, physical, clipSize);
                 shape = wipe || spriteData == null ? Make(size, physical, wipe, "Paint Shape") : spriteData.Alpha;
-                if (!wipe) scratch = Make(size, physical, false, "Paint Scratch", FilterMode.Point);
+                if (!wipe) {
+                    scratchLease = Scratch.Acquire(size, physical, shapeBytes);
+                    scratch = scratchLease.texture;
+                }
                 stamp.SetVector("_TexSize", sizeVector);
                 stamp.SetTexture("_SpriteTex", spriteData?.Alpha ?? Texture2D.whiteTexture as Texture);
                 stamp.SetTexture("_ClipTex", clipData?.Alpha ?? Texture2D.whiteTexture as Texture);
@@ -330,7 +342,7 @@ namespace RiseOn.Paint {
             cmd.Dispose();
             Destroy(Texture);
             if (shape != spriteData?.Alpha) Destroy(shape);
-            Destroy(scratch);
+            scratchLease?.Dispose();
             Destroy(donor);
             Destroy(spriteData?.Alpha);
             Destroy(clipData?.Alpha);

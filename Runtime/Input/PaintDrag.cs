@@ -22,6 +22,8 @@ namespace RiseOn.Paint {
 
         private struct Pointer {
             internal PaintStroke stroke;
+            internal Brush brush;
+            internal int retryFrame;
             internal Camera camera;
             internal PaintSample2D pending;
             internal bool retry, released;
@@ -51,6 +53,7 @@ namespace RiseOn.Paint {
                 pointer.offset = (Vector2)transform.position - world;
             }
             var brush = new Brush(radius, hardness, spacing, color.linear, opacity, blend, stamp, angleDegrees, pressureMode);
+            pointer.brush = brush;
             InputStatus = surface.BeginStroke(brush, out pointer.stroke);
             if (!Accepted(InputStatus)) return;
             pointers.Add(data.pointerId, pointer);
@@ -84,8 +87,18 @@ namespace RiseOn.Paint {
         }
 
         private bool Retry(ref Pointer pointer) {
+            if (pointer.retry && Time.frameCount - pointer.retryFrame > 8) {
+                surface.EndStroke(pointer.stroke);
+                pointer.stroke = default;
+            }
+            if (pointer.stroke.Owner == null) {
+                InputStatus = surface.BeginStroke(pointer.brush, out pointer.stroke);
+                if (!Accepted(InputStatus)) return false;
+            }
+            var waited = pointer.retry;
             InputStatus = surface.PaintScreen(pointer.stroke, pointer.pending, pointer.camera);
             pointer.retry = InputStatus == PaintStatus.BudgetExceeded;
+            if (pointer.retry && !waited) pointer.retryFrame = Time.frameCount;
             return Accepted(InputStatus);
         }
 
