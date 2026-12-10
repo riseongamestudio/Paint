@@ -1,0 +1,16 @@
+name: Release
+
+# A pushed tag publishes its package version as a release of this repo, which the RiseOn UPM registry indexes.
+on:
+  push:
+    tags: ["**"]
+
+jobs:
+  release:
+    uses: riseongamestudio/upm/.github/workflows/pack-release.yml@f2dcb42dfeb35108ad7bb104513df4f76eb5b317
+    with:
+      tooling-sha: f2dcb42dfeb35108ad7bb104513df4f76eb5b317
+    # The organization's UPM_INDEX_TOKEN, which lets it index the release at once.
+    secrets: inherit
+    permissions:
+      contents: write

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "repository": "riseongamestudio/Paint",
+  "packages": [
+    {
+      "name": "com.riseon.paint",
+      "path": ".",
+      "namespace": "RiseOn.Paint"
+    }
+  ]
+}

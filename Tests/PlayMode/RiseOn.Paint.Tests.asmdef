@@ -1,0 +1,16 @@
+{
+  "name": "RiseOn.Paint.Tests",
+  "rootNamespace": "RiseOn.Paint.Tests",
+  "references": [
+    "RiseOn.Paint",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

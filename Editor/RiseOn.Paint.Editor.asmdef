@@ -1,0 +1,14 @@
+{
+  "name": "RiseOn.Paint.Editor",
+  "rootNamespace": "RiseOn.Paint.Editor",
+  "references": [
+    "RiseOn.Paint",
+    "RiseOn.Utils.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ]
+}

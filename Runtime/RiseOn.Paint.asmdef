@@ -1,0 +1,13 @@
+{
+  "name": "RiseOn.Paint",
+  "rootNamespace": "RiseOn.Paint",
+  "references": [
+    "UnityEngine.UI",
+    "RiseOn.Utils",
+    "RiseOn.Serializables"
+  ],
+  "includePlatforms": [],
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ]
+}

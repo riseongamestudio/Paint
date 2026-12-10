@@ -1,0 +1,11 @@
+{
+  "name": "RiseOn.Paint.Requirements",
+  "rootNamespace": "RiseOn.Paint.Requirements",
+  "references": [],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "defineConstraints": [],
+  "autoReferenced": false,
+  "noEngineReferences": true
+}

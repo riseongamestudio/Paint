@@ -1,0 +1,24 @@
+{
+  "name": "com.riseon.paint",
+  "version": "1.0.0",
+  "displayName": "RiseOn Paint",
+  "description": "Runtime painting on sprites, UI images and static meshes, with a Wipe preset.",
+  "unity": "6000.3",
+  "documentationUrl": "https://github.com/riseongamestudio/Paint/blob/v1.0.0/README.md",
+  "author": {
+    "name": "RiseOn"
+  },
+  "dependencies": {
+    "com.riseon.utils": "6.1.1",
+    "com.riseon.serializables": "3.0.1",
+    "com.unity.render-pipelines.universal": "17.3.0",
+    "com.unity.ugui": "2.0.0",
+    "com.unity.modules.ui": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.physics2d": "1.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/riseongamestudio/Paint.git"
+  }
+}

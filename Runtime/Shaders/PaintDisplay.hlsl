@@ -1,0 +1,18 @@
+float PaintAlpha(float baseAlpha, float mask, float mode)
+{
+    if (mode < .5) return min(baseAlpha, mask);
+    if (mode < 1.5) return baseAlpha * mask;
+    return baseAlpha;
+}
+
+float3 PaintComposite(float3 baseRgb, float4 paint)
+{
+    #ifdef UNITY_COLORSPACE_GAMMA
+    baseRgb = GammaToLinearSpace(baseRgb);
+    #endif
+    float3 result = paint.rgb + baseRgb * (1 - paint.a);
+    #ifdef UNITY_COLORSPACE_GAMMA
+    result = LinearToGammaSpace(result);
+    #endif
+    return result;
+}

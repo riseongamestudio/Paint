@@ -1,0 +1,350 @@
+﻿using System;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace RiseOn.Paint {
+    internal readonly struct PaintDab {
+        internal readonly Brush Brush;
+        internal readonly float Opacity, Radius;
+        internal readonly Vector2 UV;
+        internal readonly Vector2 X, Y;
+        internal readonly Vector3 Center, Normal;
+        internal readonly Matrix4x4 Matrix;
+        internal readonly bool Project;
+
+        internal PaintDab(in Brush brush, float opacity, Vector2 uv, Vector2 x, Vector2 y) {
+            Brush = brush; Opacity = opacity; UV = uv; X = x; Y = y;
+            Radius = 0; Center = Normal = default; Matrix = default; Project = false;
+        }
+
+        internal PaintDab(in Brush brush, float opacity, Vector3 center, Vector3 normal, float radius, Matrix4x4 matrix) {
+            Brush = brush; Opacity = opacity; Center = center; Normal = normal; Radius = radius; Matrix = matrix;
+            UV = X = Y = default; Project = true;
+        }
+    }
+
+    internal readonly struct WipeClip {
+        internal readonly Sprite Sprite;
+        internal readonly Matrix4x4 Matrix;
+        internal readonly float Cutoff;
+        internal readonly bool Inside;
+
+        internal WipeClip(Sprite sprite, Matrix4x4 matrix, float cutoff, bool inside) {
+            Sprite = sprite; Matrix = matrix; Cutoff = cutoff; Inside = inside;
+        }
+
+        internal static WipeClip None => new(null, Matrix4x4.identity, 0, true);
+    }
+
+    internal sealed partial class PaintGpu : IDisposable {
+        internal static readonly Matrix4x4 Projection = Matrix4x4.Ortho(0, 1, 0, 1, -1, 1);
+        private static readonly Matrix4x4 CenterQuad = Matrix4x4.Translate(new Vector3(-.5f, -.5f, 0));
+        private static Mesh quad;
+        private static long allocated;
+        private const long TextureBudget = 48L * 1024 * 1024;
+
+        private readonly CommandBuffer cmd = new() { name = "RiseOn Paint" };
+        private readonly MaterialPropertyBlock props = new();
+        private readonly Material stamp, writer;
+        private readonly bool color;
+        private readonly PaintSpriteGeometry spriteData, clipData;
+        private readonly RenderTexture shape, scratch, donor;
+        private readonly Mesh mesh;
+        private readonly int slot, channel;
+        private readonly long bytesReserved;
+        private int leases;
+        private bool disposing;
+        private bool meshDirty;
+        private readonly Vector4 sizeVector;
+        private readonly Matrix4x4 texelToUV;
+        private readonly Texture2D initial;
+        internal RenderTexture Texture { get; private set; }
+        internal RenderTexture Shape => shape;
+        internal int Mip { get; }
+        internal bool Wipe { get; }
+        internal int Stride => Texture.graphicsFormat == GraphicsFormat.R8_UNorm ? 1 : 4;
+        internal bool CanRead => SystemInfo.supportsAsyncGPUReadback &&
+            SystemInfo.IsFormatSupported(Texture.graphicsFormat, GraphicsFormatUsage.ReadPixels);
+        internal Matrix4x4 UVMap => spriteData == null ? Matrix4x4.identity : spriteData.Map;
+        internal bool IsValid => Texture != null && Texture.IsCreated() && shape != null && shape.IsCreated() &&
+            (scratch == null || scratch.IsCreated()) && (donor == null || donor.IsCreated()) &&
+            (spriteData == null || spriteData.Alpha.IsCreated()) && (clipData == null || clipData.Alpha.IsCreated());
+
+        internal PaintGpu(PaintResources resources, PaintFormat format, Vector2Int size, Sprite sprite,
+            bool wipe, in WipeSetup setup, in WipeClip clip, Texture2D initial, Mesh mesh, int slot, int channel) {
+            Wipe = wipe;
+            this.initial = initial;
+            this.mesh = mesh;
+            this.slot = slot;
+            this.channel = channel;
+            color = format == PaintFormat.Color && !wipe;
+            sizeVector = new Vector4(size.x, size.y, 1f / size.x, 1f / size.y);
+            texelToUV = Matrix4x4.Scale(new Vector3(sizeVector.z, sizeVector.w, 1));
+            try {
+                CheckShader(resources.wipe);
+                if (!wipe || mesh != null) CheckShader(resources.writer);
+                var physical = PickFormat(color, wipe);
+                var bpp = physical == GraphicsFormat.R8_UNorm ? 1 : 4;
+                var shapeBytes = (long)size.x * size.y * bpp;
+                var clipSize = clip.Sprite == null ? Vector2Int.zero : Fit(clip.Sprite.rect.size, setup.MaxMaskSize);
+                var bytes = shapeBytes * 3 + (long)clipSize.x * clipSize.y * bpp;
+                if (wipe) bytes += (shapeBytes + 2) / 3;
+                if (mesh != null) bytes += (long)size.x * size.y * 4;
+                if (bytes + allocated > TextureBudget || clipSize.x > SystemInfo.maxTextureSize || clipSize.y > SystemInfo.maxTextureSize)
+                    throw new PaintBudgetException();
+                allocated += bytes;
+                bytesReserved = bytes;
+
+                stamp = Material(resources.wipe);
+                if (!wipe || mesh != null) writer = Material(resources.writer);
+                Texture = Make(size, physical, wipe, "Paint Texture");
+                Mip = wipe ? Mathf.Max(0, Texture.mipmapCount - 1 - setup.ReadbackMipOffset) : 0;
+                spriteData = sprite != null ? new PaintSpriteGeometry(sprite, stamp, physical, size) : null;
+                if (clip.Sprite != null) clipData = new PaintSpriteGeometry(clip.Sprite, stamp, physical, clipSize);
+                shape = wipe || spriteData == null ? Make(size, physical, wipe, "Paint Shape") : spriteData.Alpha;
+                if (!wipe) scratch = Make(size, physical, false, "Paint Scratch", FilterMode.Point);
+                stamp.SetVector("_TexSize", sizeVector);
+                stamp.SetTexture("_SpriteTex", spriteData?.Alpha ?? Texture2D.whiteTexture as Texture);
+                stamp.SetTexture("_ClipTex", clipData?.Alpha ?? Texture2D.whiteTexture as Texture);
+                stamp.SetVector("_ClipParams", new Vector4(clip.Cutoff, clip.Inside ? 1 : 0));
+                stamp.SetMatrix("_ClipMatrix", clip.Matrix);
+                if (wipe) {
+                    Target(shape, false);
+                    Draw(stamp, 2, Matrix4x4.identity);
+                }
+                if (mesh != null) {
+                    donor = Make(size, GraphicsFormat.R8G8B8A8_UNorm, false, "Paint Donor", FilterMode.Point);
+                    Target(shape, false);
+                    cmd.ClearRenderTarget(false, true, Color.clear);
+                    props.Clear();
+                    props.SetFloat("_UvChannel", channel);
+                    cmd.DrawMesh(mesh, Matrix4x4.identity, writer, slot, 4, props);
+                    Target(donor, false);
+                    props.Clear();
+                    props.SetTexture("_Shape", shape);
+                    props.SetVector("_PaintSize", sizeVector);
+                    Draw(writer, 5, Matrix4x4.identity);
+                }
+                Seed(setup.InitState);
+                Execute();
+                if (wipe) shape.GenerateMips();
+            } catch {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal static Vector2Int Fit(Vector2 size, int cap) {
+            var scale = cap > 0 ? Mathf.Min(1, cap / Mathf.Max(size.x, size.y)) : 1;
+            return new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(size.x * scale)), Mathf.Max(1, Mathf.RoundToInt(size.y * scale)));
+        }
+
+        internal static GraphicsFormat PickFormat(bool color, bool wipe) {
+            if (!color && Supports(GraphicsFormat.R8_UNorm, wipe)) return GraphicsFormat.R8_UNorm;
+            if (Supports(GraphicsFormat.R8G8B8A8_UNorm, wipe)) return GraphicsFormat.R8G8B8A8_UNorm;
+            throw new NotSupportedException("No renderable linear Paint format.");
+        }
+
+        private static bool Supports(GraphicsFormat format, bool blend) =>
+            SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Render) &&
+            SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Sample) &&
+            SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Linear) &&
+            (!blend || SystemInfo.IsFormatSupported(format, GraphicsFormatUsage.Blend));
+
+        internal static void CheckShader(Shader shader) {
+            if (shader == null) throw new InvalidOperationException("A Paint shader is missing.");
+            if (!shader.isSupported) throw new NotSupportedException(shader.name + " is unsupported.");
+        }
+
+        internal static RenderTexture Make(Vector2Int size, GraphicsFormat format, bool mips, string name, FilterMode filter = FilterMode.Bilinear) {
+            var rt = new RenderTexture(size.x, size.y, 0, format) {
+                name = name, useMipMap = mips, autoGenerateMips = false, filterMode = filter,
+                wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave
+            };
+            if (rt.Create()) return rt;
+            Destroy(rt);
+            throw new InvalidOperationException("Could not create " + name + ".");
+        }
+
+        internal static Material Material(Shader shader) => new(shader) { hideFlags = HideFlags.HideAndDontSave };
+
+        internal void Seed(WipeInitState init) {
+            Target(Texture, false);
+            props.Clear();
+            if (Wipe) {
+                if (init == WipeInitState.Visible) Draw(stamp, 2, Matrix4x4.identity);
+                else cmd.ClearRenderTarget(false, true, Color.clear);
+            } else {
+                props.SetTexture("_Initial", initial != null ? initial : Texture2D.blackTexture);
+                props.SetTexture("_Shape", shape != null ? shape : Texture2D.whiteTexture as Texture);
+                props.SetFloat("_Mode", color ? 1 : 0);
+                if (initial == null) cmd.ClearRenderTarget(false, true, Color.clear);
+                else Draw(writer, 0, Matrix4x4.identity);
+                meshDirty = mesh != null;
+            }
+        }
+
+        internal void Capsule(Vector2 a, Vector2 b, float r, float hardness, WipeMode mode) {
+            var delta = b - a;
+            var length = delta.magnitude;
+            var angle = length > 1e-4f ? Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg : 0f;
+            var matrix = texelToUV * Matrix4x4.TRS((a + b) * .5f, Quaternion.Euler(0, 0, angle),
+                new Vector3(length + 2 * r, 2 * r, 1)) * CenterQuad;
+            props.Clear();
+            props.SetVector("_Segment", new Vector4(a.x, a.y, b.x, b.y));
+            props.SetFloat("_Radius", r);
+            props.SetFloat("_Hardness", hardness);
+            Target(Texture);
+            Draw(stamp, mode == WipeMode.Erase ? 0 : 1, matrix);
+        }
+
+        internal void FadeWipe(bool visible, float fraction) {
+            props.Clear();
+            props.SetVector("_Fade", new Vector4(visible ? 1 : 0, fraction, 0, 0));
+            Target(Texture);
+            Draw(stamp, 3, Matrix4x4.identity);
+        }
+
+        internal RectInt Bounds(in PaintDab dab) {
+            if (dab.Project) return new RectInt(0, 0, Texture.width, Texture.height);
+            var x = new Vector2(dab.X.x, dab.Y.x);
+            var y = new Vector2(dab.X.y, dab.Y.y);
+            var determinant = x.x * y.y - x.y * y.x;
+            if (Mathf.Abs(determinant) < 1e-18f) return default;
+            var xInv = new Vector2(y.y, -y.x) / determinant;
+            var yInv = new Vector2(-x.y, x.x) / determinant;
+            var square = dab.Brush.Stamp != null;
+            var extent = new Vector2(square ? Mathf.Abs(xInv.x) + Mathf.Abs(xInv.y) : xInv.magnitude,
+                square ? Mathf.Abs(yInv.x) + Mathf.Abs(yInv.y) : yInv.magnitude);
+            var min = Vector2.Scale(dab.UV - extent, new Vector2(sizeVector.x, sizeVector.y));
+            var max = Vector2.Scale(dab.UV + extent, new Vector2(sizeVector.x, sizeVector.y));
+            return new RectInt {
+                xMin = Mathf.FloorToInt(Mathf.Clamp(min.x, 0, Texture.width)),
+                yMin = Mathf.FloorToInt(Mathf.Clamp(min.y, 0, Texture.height)),
+                xMax = Mathf.CeilToInt(Mathf.Clamp(max.x, 0, Texture.width)),
+                yMax = Mathf.CeilToInt(Mathf.Clamp(max.y, 0, Texture.height))
+            };
+        }
+
+        internal void Dab(in PaintDab dab, RectInt bounds) {
+            var roi = Matrix4x4.TRS(new Vector3(bounds.x * sizeVector.z, bounds.y * sizeVector.w, 0),
+                Quaternion.identity, new Vector3(bounds.width * sizeVector.z, bounds.height * sizeVector.w, 1));
+            CopyToScratch(roi);
+            props.Clear();
+            props.SetTexture("_Previous", scratch);
+            props.SetTexture("_Shape", shape);
+            props.SetFloat("_Mode", color ? 1 : 0);
+            props.SetVector("_BrushColor", dab.Brush.Color);
+            props.SetVector("_BrushParams", new Vector4(dab.Brush.Hardness, dab.Opacity, (int)dab.Brush.Blend, .25f * dab.Radius));
+            props.SetFloat("_UseTip", dab.Brush.Stamp != null ? 1 : 0);
+            props.SetTexture("_Tip", dab.Brush.Stamp != null ? dab.Brush.Stamp : Texture2D.whiteTexture);
+            Target(Texture);
+            if (dab.Project) {
+                var n = dab.Normal;
+                var axis = Mathf.Abs(n.x) < .99f ? Vector3.right : Vector3.up;
+                var x = Vector3.ProjectOnPlane(axis, n).normalized / dab.Radius;
+                var y = Vector3.Cross(n, x);
+                Rotate(dab.Brush.AngleDegrees, ref x, ref y);
+                props.SetVector("_WorldCenter", dab.Center);
+                props.SetVector("_WorldNormal", n);
+                props.SetVector("_WorldX", x);
+                props.SetVector("_WorldY", y);
+                props.SetMatrix("_PaintObject", dab.Matrix);
+                props.SetMatrix("_PaintNormal", dab.Matrix.inverse.transpose);
+                props.SetFloat("_UvChannel", channel);
+                cmd.DrawMesh(mesh, Matrix4x4.identity, writer, slot, 3, props);
+            } else {
+                props.SetVector("_Qx", new Vector4(dab.X.x, dab.X.y, -Vector2.Dot(dab.X, dab.UV), 0));
+                props.SetVector("_Qy", new Vector4(dab.Y.x, dab.Y.y, -Vector2.Dot(dab.Y, dab.UV), 0));
+                Draw(writer, 2, roi);
+            }
+            meshDirty |= mesh != null;
+        }
+
+        internal static void Rotate(float degrees, ref Vector3 x, ref Vector3 y) {
+            var a = degrees * Mathf.Deg2Rad;
+            var c = Mathf.Cos(a);
+            var s = Mathf.Sin(a);
+            (x, y) = (c * x + s * y, -s * x + c * y);
+        }
+
+        private void CopyToScratch(Matrix4x4 roi) {
+            Target(scratch);
+            props.Clear();
+            props.SetTexture("_Previous", Texture);
+            Draw(writer, 1, roi);
+        }
+
+        internal void Execute() {
+            if (meshDirty) {
+                CopyToScratch(Matrix4x4.identity);
+                props.Clear();
+                props.SetTexture("_Previous", scratch);
+                props.SetTexture("_Shape", donor);
+                props.SetVector("_PaintSize", sizeVector);
+                Target(Texture, false);
+                Draw(writer, 6, Matrix4x4.identity);
+                meshDirty = false;
+            }
+            Graphics.ExecuteCommandBuffer(cmd);
+            cmd.Clear();
+        }
+
+        private void Target(RenderTexture rt, bool preserve = true) {
+            cmd.SetRenderTarget(rt, preserve ? RenderBufferLoadAction.Load : RenderBufferLoadAction.DontCare, RenderBufferStoreAction.Store);
+            cmd.SetViewport(new Rect(0, 0, rt.width, rt.height));
+            cmd.SetViewProjectionMatrices(Matrix4x4.identity, Projection);
+        }
+
+        private void Draw(Material material, int pass, Matrix4x4 transform) =>
+            cmd.DrawMesh(Quad, transform, material, 0, pass, props);
+
+        private static Mesh Quad {
+            get {
+                if (quad != null) return quad;
+                quad = new Mesh { name = "Paint Quad", hideFlags = HideFlags.HideAndDontSave };
+                quad.SetVertices(new[] { Vector3.zero, Vector3.right, new Vector3(1, 1), Vector3.up });
+                quad.SetUVs(0, new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up });
+                quad.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+                quad.UploadMeshData(true);
+                return quad;
+            }
+        }
+
+        internal void Acquire() => leases++;
+        internal void Release() {
+            leases--;
+            if (leases == 0 && disposing) Free();
+        }
+
+        public void Dispose() {
+            if (disposing) return;
+            disposing = true;
+            if (leases == 0) Free();
+        }
+
+        private void Free() {
+            allocated -= bytesReserved;
+            cmd.Dispose();
+            Destroy(Texture);
+            if (shape != spriteData?.Alpha) Destroy(shape);
+            Destroy(scratch);
+            Destroy(donor);
+            Destroy(spriteData?.Alpha);
+            Destroy(clipData?.Alpha);
+            Destroy(stamp);
+            Destroy(writer);
+            FreeReduction();
+        }
+
+        internal static void Destroy(Object obj) {
+            if (obj == null) return;
+            if (Application.isPlaying) Object.Destroy(obj);
+            else Object.DestroyImmediate(obj);
+        }
+    }
+
+    internal sealed class PaintBudgetException : Exception { }
+}
