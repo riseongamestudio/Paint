@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Tính dilation mesh một lần mỗi flush trong ngân sách raster, giữ hai dấu world 512 cùng frame với workload Sprite/UI.
+
 - Khai báo module Tilemap để native SpriteMask không bị Unity 6000.3 loại khỏi player IL2CPP khi Strip Engine Code bật (UUM-138419).
 
 ## [1.0.0] - 2026-12-10

@@ -70,7 +70,7 @@ namespace RiseOn.Paint {
 
         internal long DabCost(RectInt bounds) {
             var area = (long)bounds.width * bounds.height;
-            return area > 0 ? area * 2 + DilationCost : 0;
+            return area > 0 ? area * 2 + (meshDirty ? 0 : DilationCost) : 0;
         }
 
         internal long CapsuleCost(Vector2 from, Vector2 to, float radius) =>

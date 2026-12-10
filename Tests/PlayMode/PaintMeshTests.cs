@@ -8,6 +8,30 @@ using Object = UnityEngine.Object;
 namespace RiseOn.Paint.Tests {
     public sealed class PaintMeshTests {
         [UnityTest]
+        public IEnumerator TwoWorldDabsShareDilationWithinTheFrameBudget() {
+            var obj = Create(out var mesh, out var surface, out var material);
+            try {
+                PaintWipeTests.Set(surface, "resolution", 512);
+                obj.SetActive(true);
+                yield return null;
+                var brush = new Brush(.12f, 1, color: Color.red);
+                foreach (var x in new[] { -.6f, .6f }) {
+                    Assert.That(surface.BeginStroke(brush, out var stroke), Is.EqualTo(PaintStatus.Ready));
+                    Assert.That(surface.PaintWorld(stroke, new PaintSample3D(new Vector3(x, 0, 0), Vector3.back)), Is.EqualTo(PaintStatus.Ready));
+                    surface.EndStroke(stroke);
+                }
+                var budget = new PaintFrameBudget();
+                Assert.That(budget.Take(200000, false), Is.True);
+                surface.Tick(ref budget);
+                var pixels = PaintWipeTests.Read((RenderTexture)surface.Texture);
+                Assert.That(pixels[96 * 512 + 96].r, Is.GreaterThan(0), "first world dab");
+                Assert.That(pixels[96 * 512 + 416].r, Is.GreaterThan(0), "second world dab in the same flush");
+            } finally {
+                Object.Destroy(obj); Object.Destroy(mesh); Object.Destroy(material);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ProjectionWritesBothChartsAndPadsWithoutPaintingBack() {
             var obj = Create(out var mesh, out var surface, out var material);
             try {
@@ -103,7 +127,7 @@ namespace RiseOn.Paint.Tests {
                     }
                 } while ((surface.Status is PaintStatus.Recovering || surface.Texture == old) &&
                     Time.realtimeSinceStartup < quit);
-                Assert.That(recoveryFrames, Is.GreaterThanOrEqualTo(5));
+                Assert.That(recoveryFrames, Is.GreaterThanOrEqualTo(4));
                 Assert.That(surface.Status, Is.EqualTo(PaintStatus.Ready));
                 Assert.That(textures, Is.EqualTo(1));
                 CollectionAssert.AreEqual(expected, PaintWipeTests.Read((RenderTexture)surface.Texture));
