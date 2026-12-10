@@ -8,3 +8,4 @@
 - Trạng thái Wipe phân biệt đang đo baseline, sẵn sàng, lỗi đo và hoàn tất fade. Reset chạy lại trên surface đã tự tắt.
 - Wiper và PaintDrag giữ thứ tự đầu vào khi hàng đợi nghẽn. Điểm bị loại hoặc bị khuất tạo đoạn ngắt.
 - Replay checkpoint và journal theo ngân sách từng frame. Có giới hạn bộ nhớ trong Project Settings và API authoring có Undo.
+- Project Settings lưu cả Undo/Redo của hai giới hạn bộ nhớ khi trang còn mở và chờ nhập số xong trước khi ghi file asset.

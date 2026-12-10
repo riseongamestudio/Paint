@@ -106,7 +106,8 @@ namespace RiseOn.Paint.Editor {
             using var data = new SerializedObject(limits);
             EditorGUILayout.PropertyField(data.FindProperty("textureMiB"), new GUIContent("GPU budget (MiB)"));
             EditorGUILayout.PropertyField(data.FindProperty("checkpointMiB"), new GUIContent("CPU budget (MiB)"));
-            if (data.ApplyModifiedProperties()) AssetDatabase.SaveAssetIfDirty(limits);
+            data.ApplyModifiedProperties();
+            DeferredSave.Request(limits);
         }
     }
 }
