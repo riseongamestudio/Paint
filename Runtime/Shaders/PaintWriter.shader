@@ -320,14 +320,6 @@ Shader "Hidden/RiseOn/Paint/Writer"
             CGPROGRAM
             #pragma target 3.5
             #pragma vertex Quad
-            #pragma fragment DabBatch
-            ENDCG
-        }
-        Pass
-        {
-            CGPROGRAM
-            #pragma target 3.5
-            #pragma vertex Quad
             #pragma fragment ReduceFirst
             ENDCG
         }
@@ -337,6 +329,14 @@ Shader "Hidden/RiseOn/Paint/Writer"
             #pragma target 3.5
             #pragma vertex Quad
             #pragma fragment ReduceNext
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex Quad
+            #pragma fragment DabBatch
             ENDCG
         }
     }

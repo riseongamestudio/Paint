@@ -443,7 +443,7 @@ namespace RiseOn.Paint {
             props.SetVectorArray(dabBoundsId, batchBounds);
             props.SetVectorArray(dabTipId, batchTip);
             Target(Texture, false);
-            Draw(writer, 8, Matrix4x4.identity);
+            Draw(writer, 10, Matrix4x4.identity);
             batchCount = 0;
             batchStamp = null;
             meshDirty |= mesh != null;
