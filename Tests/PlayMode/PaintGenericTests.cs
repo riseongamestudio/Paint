@@ -7,6 +7,77 @@ using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint.Tests {
     public sealed class PaintGenericTests {
+        [TestCase(WipeMode.Erase)]
+        [TestCase(WipeMode.Reveal)]
+        public void CapsuleBatchPreservesDestinationAcrossTheWholeMask(WipeMode mode) {
+            var sprite = SolidSprite(32, 32);
+            try {
+                using var gpu = new PaintGpu(PaintResources.Load(), PaintFormat.Mask, new Vector2Int(32, 32),
+                    sprite, true, WipeSetup.Default, WipeClip.None, null, null, 0, 0);
+                var snapshot = new byte[32 * 32 * gpu.Stride];
+                for (var i = 0; i < snapshot.Length; i++) snapshot[i] = (byte)(64 + i / gpu.Stride % 128);
+                gpu.Restore(snapshot);
+                var before = PaintWipeTests.Read(gpu.Texture);
+                PaintGpu.BeginFrame();
+                try {
+                    gpu.Capsule(new Vector2(8.5f, 16.5f), new Vector2(8.5f, 16.5f), 3, 1, mode);
+                    gpu.Capsule(new Vector2(24.5f, 16.5f), new Vector2(24.5f, 16.5f), 3, 1, mode);
+                    gpu.Execute();
+                } finally {
+                    PaintGpu.EndFrame();
+                }
+                var after = PaintWipeTests.Read(gpu.Texture);
+                for (var y = 0; y < 32; y++)
+                for (var x = 0; x < 32; x++) {
+                    var point = new Vector2(x + .5f, y + .5f);
+                    var inside = Vector2.Distance(point, new Vector2(8.5f, 16.5f)) < 3 ||
+                        Vector2.Distance(point, new Vector2(24.5f, 16.5f)) < 3;
+                    var expected = inside ? mode is WipeMode.Erase ? 0 : 255 : before[y * 32 + x].r;
+                    Assert.That(after[y * 32 + x].r, Is.EqualTo(expected).Within(1), $"{mode} ({x}, {y})");
+                }
+            } finally {
+                Object.Destroy(sprite.texture); Object.Destroy(sprite);
+            }
+        }
+
+        [Test]
+        public void DabBatchPreservesUnoccupiedAndUntouchedTexels() {
+            var sprite = SolidSprite(32, 32);
+            var pixels = sprite.texture.GetPixels32();
+            for (var y = 0; y < 32; y++)
+            for (var x = 0; x < 16; x++) pixels[y * 32 + x].a = 0;
+            sprite.texture.SetPixels32(pixels);
+            sprite.texture.Apply();
+            try {
+                using var gpu = new PaintGpu(PaintResources.Load(), PaintFormat.Color, new Vector2Int(32, 32),
+                    sprite, false, WipeSetup.Default, WipeClip.None, null, null, 0, 0);
+                var snapshot = new byte[32 * 32 * gpu.Stride];
+                for (var i = 0; i < snapshot.Length; i++) snapshot[i] = 93;
+                gpu.Restore(snapshot); // Nonzero pixels outside occupancy make discarded-fragment preservation observable.
+                var before = PaintWipeTests.Read(gpu.Texture);
+                var brush = new Brush(4, 1, color: Color.red, blend: PaintBlend.Replace);
+                var left = new PaintDab(brush, 1, new Vector2(.25f, .5f), new Vector2(4, 0), new Vector2(0, 4));
+                var right = new PaintDab(brush, 1, new Vector2(.75f, .5f), new Vector2(4, 0), new Vector2(0, 4));
+                PaintGpu.BeginFrame();
+                try {
+                    gpu.Dab(left, gpu.Bounds(left));
+                    gpu.Dab(right, gpu.Bounds(right));
+                    gpu.Execute();
+                } finally {
+                    PaintGpu.EndFrame();
+                }
+                var after = PaintWipeTests.Read(gpu.Texture);
+                for (var y = 0; y < 32; y++)
+                for (var x = 0; x < 32; x++) {
+                    if (x < 16 || Vector2.Distance(new Vector2(x + .5f, y + .5f), new Vector2(24, 16)) > 8)
+                        Assert.That(after[y * 32 + x], Is.EqualTo(before[y * 32 + x]), $"Preserved ({x}, {y})");
+                }
+                Assert.That(after[16 * 32 + 24], Is.EqualTo(new Color32(255, 0, 0, 255)));
+            } finally {
+                Object.Destroy(sprite.texture); Object.Destroy(sprite);
+            }
+        }
+
         [UnityTest]
         public IEnumerator FrameBatchKeepsSharedScratchAndReadbacksInOrder() {
             var sprite = SolidSprite(32, 32);
@@ -57,6 +128,8 @@ namespace RiseOn.Paint.Tests {
                 var src = new Color(.85f, .41f, .22f, .48f);
                 var seed = new Color(.28f, .72f, .51f, .61f);
                 foreach (PaintBlend operation in Enum.GetValues(typeof(PaintBlend))) {
+                    // Reset each oracle case after the previous checkpoint releases its buffers.
+                    UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
                     Assert.That(surface.ResetPaint(), Is.EqualTo(PaintStatus.Ready));
                     Dot(surface, new Brush(6, 1, color: seed));
                     yield return null;

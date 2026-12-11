@@ -1,3 +1,3 @@
-# Ví dụ Paint
+# Paint examples
 
-Các fixture tái lập nằm trong thư mục `Tests`.
+Developers and reviewers can find reproducible fixtures in `Tests`.

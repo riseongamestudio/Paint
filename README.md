@@ -1,24 +1,24 @@
 # RiseOn Paint
 
-Dev dùng `com.riseon.paint` để sơn màu, vẽ mask hoặc lau và làm lộ hình trong game Unity.
+Unity developers use `com.riseon.paint` to paint colors or masks and to erase or reveal artwork at runtime.
 
-## Mục lục
+## Contents
 
-- [Tổng quan](#tổng-quan)
-- [Cài đặt](#cài-đặt)
-- [Thành phần](#thành-phần)
-- [Hướng dẫn nhanh](#hướng-dẫn-nhanh)
-- [Yêu cầu](#yêu-cầu)
-- [Lịch sử thay đổi](#lịch-sử-thay-đổi)
-- [Giấy phép](#giấy-phép)
+- [Overview](#overview)
+- [Installation](#installation)
+- [Components](#components)
+- [Quick start](#quick-start)
+- [Requirements](#requirements)
+- [Changelog](#changelog)
+- [License](#license)
 
-## Tổng quan
+## Overview
 
-Mỗi surface sở hữu một texture GPU và một binding vào target. Paint xử lý nét ngoài camera, nên SpriteRenderer, uGUI và atlas mesh dùng chung API. Preset Wipe giữ phép lau theo capsule của Wipe2D. Màu generic dùng RGBA premultiplied linear.
+Each surface owns a GPU texture and a target binding. Paint processes strokes independently of the camera, so SpriteRenderer, uGUI and mesh atlases share one API. The Wipe preset preserves Wipe2D capsule semantics. Generic color uses linear premultiplied RGBA.
 
-## Cài đặt
+## Installation
 
-Dev cài Odin Inspector và thêm scoped registry RiseOn với scope `com.riseon`.
+Install Odin Inspector and add the RiseOn scoped registry with scope `com.riseon`.
 
 ```json
 {
@@ -27,7 +27,7 @@ Dev cài Odin Inspector và thêm scoped registry RiseOn với scope `com.riseon
 }
 ```
 
-Dependency khi cài qua registry
+Registry dependency:
 
 <!-- riseon:self-install -->
 ```json
@@ -35,65 +35,67 @@ Dependency khi cài qua registry
 ```
 <!-- /riseon:self-install -->
 
-Dùng Git URL `https://github.com/riseongamestudio/Paint.git` cho cài trực tiếp từ Git. Clone nội bộ dùng `git@github-riseon:riseongamestudio/Paint.git`. Để cài từ source local, đặt checkout vào `LocalPackages/Paint` ở project root và dùng đường dẫn `file:` như ví dụ.
+For direct Git installation, use `https://github.com/riseongamestudio/Paint.git`. Internal clones use `git@github-riseon:riseongamestudio/Paint.git`. For local source installation, place the checkout in `LocalPackages/Paint` at the project root and use the `file:` path above.
 
-## Thành phần
+## Components
 
 | Component | Target |
 | --- | --- |
-| `PaintSurfaceSprite` | SpriteRenderer Simple, Mask, RGBA hoặc Wipe |
-| `PaintSurfaceImage` | uGUI Image Simple, Mask, RGBA hoặc Wipe |
-| `PaintSurfaceMesh` | Mesh tĩnh, một material slot, UV0 hoặc UV1, Mask hoặc RGBA |
-| `PaintDrag` | Nét theo pointer EventSystem |
-| `Wiper`, `WiperDrag` | Cọ Wipe và thao tác kéo cọ 2D |
+| `PaintSurfaceSprite` | Simple SpriteRenderer, Mask, RGBA or Wipe |
+| `PaintSurfaceImage` | Simple uGUI Image, Mask, RGBA or Wipe |
+| `PaintSurfaceMesh` | Static mesh, one material slot, UV0 or UV1, Mask or RGBA |
+| `PaintDrag` | EventSystem pointer strokes |
+| `Wiper`, `WiperDrag` | Wipe brush and 2D brush dragging |
 
-## Hướng dẫn nhanh
+## Quick start
 
-Gắn surface, bấm **Setup Editor** và gán target. Gắn `PaintDrag` nếu nhận input qua EventSystem. Sprite cần Graphic hoặc Collider2D ở nguồn pointer; mesh cần PhysicsRaycaster và MeshCollider non-convex trùng mesh và transform. Cấu hình layer raycast gồm cả vật che. Mesh dùng UV không chồng, cách mép atlas ít nhất hai texel và cách chart bên cạnh ít nhất năm texel tại độ phân giải đã chọn.
+Attach a surface, click **Setup Editor** and assign its target. Attach `PaintDrag` for EventSystem input. A sprite pointer source needs a Graphic or Collider2D; a mesh needs a PhysicsRaycaster and a non-convex MeshCollider matching its mesh and transform. Include occluders in the raycast layer mask. Mesh UVs must not overlap; leave at least two texels around atlas edges and five texels between charts at the selected resolution.
 
-Dev tự quản input mở nét bằng `BeginStroke`, nộp điểm với `PaintUV`, `PaintWorld` hoặc `PaintScreen` rồi gọi `EndStroke`. Dùng một không gian trên mỗi nét. Radius lần lượt tính bằng texel, Unity unit và pixel. Brush nhận màu linear thẳng. Đọc `Texture` và bind lại qua `OnTextureChanged`. `ResetPaint` chạy lại seed và xoá trạng thái nối nét.
+For custom input, open a stroke with `BeginStroke`, submit points with `PaintUV`, `PaintWorld` or `PaintScreen`, then call `EndStroke`. Use one coordinate space per stroke. Radius is measured in texels, Unity units or pixels respectively. Brush colors are straight linear colors. Read `Texture` and rebind through `OnTextureChanged`. `ResetPaint` reapplies the seed and clears stroke continuity.
 
-### Tiến độ và khôi phục
+### Progress and recovery
 
-`BeginStroke` và lệnh nộp điểm nhận dữ liệu khi trả `Ready` hoặc `ProgressUnavailable`. Dev thử lại cùng điểm khi trả `BudgetExceeded`. Kích thước thực và trạng thái hiển thị trên Inspector của surface.
+`BeginStroke` and point submissions accept data when they return `Ready` or `ProgressUnavailable`. Retry the same point after `BudgetExceeded`. The surface Inspector shows the actual texture size and status.
 
-Mask generic có thể đo phủ hoặc xoá bằng `MaskCoverage`. Màu RGBA dùng `ColorMatch` với màu đích hoặc texture đích. Region tuỳ chọn điều khiển trọng số và vùng tự hoàn tất. Khi GPU mất texture, pack khôi phục từ checkpoint RAM và lệnh đã gửi trong phiên nếu còn đủ dữ liệu. Nếu checkpoint bị vô hiệu do thiếu năng lực GPU hoặc vượt ngân sách, surface trở lại seed khi mất RT.
+Generic masks measure coverage or erasure through `MaskCoverage`. RGBA uses `ColorMatch` with a goal color or texture. An optional region controls weights and auto-completion. After GPU texture loss, the pack recovers from a RAM checkpoint and session commands when enough history remains. If GPU capabilities or the memory budget disable checkpoints, RT loss restores the seed.
 
-Trong **Project Settings > RiseOn > Paint > Advanced**, dev có thể tạo và lưu mức giới hạn cho cả project. Mặc định là 48 MiB texture và 24 MiB checkpoint, journal và dữ liệu đọc về. Trang cũng ghi các capability, gồm `ReadPixels`, cho R8 và RGBA8.
+In **Project Settings > RiseOn > Paint > Advanced**, create and save project-wide limits. Defaults are 48 MiB for textures and 24 MiB for checkpoints, journals and readback data. The page also reports R8 and RGBA8 capabilities, including `ReadPixels`.
 
-### Dùng Wipe từ Wipe2D
+### Using the Wipe preset from Wipe2D
 
-Gắn `PaintSurfaceSprite` hoặc `PaintSurfaceImage` trong namespace `RiseOn.Paint`, bật **Wipe Preset** và chọn **Visible** hoặc **Hidden**. Gán SpriteMask hoặc uGUI Mask nếu clip tham gia cách tính tiến độ. Gắn `Wiper`, chọn **Erase** hoặc **Reveal** rồi điền provider/danh sách target. Game gọi `IWiper.Move(world)` ở press/move và `EndMove()` ở release, hoặc dùng `WiperDrag` trên GameObject nhận pointer.
+Attach `PaintSurfaceSprite` or `PaintSurfaceImage` from `RiseOn.Paint`, enable **Wipe Preset** and select **Visible** or **Hidden**. Assign SpriteMask or uGUI Mask when clipping contributes to progress. Attach `Wiper`, choose **Erase** or **Reveal**, then assign a provider or target list. Call `IWiper.Move(world)` on press/move and `EndMove()` on release, or use `WiperDrag` on the pointer receiver.
 
-`ConfigureWipe(WipeSetup.Default, mask)` đặt thông số Wipe lúc chạy. Công cụ Editor dùng `PaintAuthoring.ConfigureWipe(surface, renderer, mask, setup)` để gán target, clip và preset vào scene hoặc prefab. `PaintAuthoring.SetProvider`, `SetTargets` và `SetWiper` ghi các tham chiếu có Undo. Ngưỡng mặc định .85, fade .25 giây scaled, độ phân giải native, nhịp đọc .1 giây scaled và mip offset 3.
+`ConfigureWipe(WipeSetup.Default, mask)` configures Wipe at runtime. Editor tools use `PaintAuthoring.ConfigureWipe(surface, renderer, mask, setup)` to assign the target, clip and preset in scenes or prefabs. `PaintAuthoring.SetProvider`, `SetTargets` and `SetWiper` record references with Undo. Defaults are threshold .85, fade .25 scaled seconds, native resolution, readback interval .1 scaled seconds and mip offset 3.
 
-Qua `IWipeTarget`, chờ `Status is PaintStatus.Ready` và `HasProgress` trước khi mở minigame cần đo tiến độ. `Pending` báo đang đo baseline, `ProgressUnavailable` cho biết có thể tiếp tục vẽ khi RT hợp lệ nhưng game cần tự xử lý việc thoát. Nghe `OnStatusChanged`, `OnProgressChanged` và `OnProgressThresholdReached`. Callback ngưỡng chạy trước fade. `Completed` xuất hiện sau khi gửi bước fade cuối. `ResetPaint` khởi động lại surface đã tự tắt sau fade. Dùng component và tham chiếu Paint khi tái tạo prefab Wipe2D.
+Through `IWipeTarget`, wait for `Status is PaintStatus.Ready` and `HasProgress` before opening a minigame that requires progress. `Pending` means baseline measurement is in progress. `ProgressUnavailable` allows painting while the RT is valid, but the game must handle its exit condition. Subscribe to `OnStatusChanged`, `OnProgressChanged` and `OnProgressThresholdReached`. The threshold callback runs before fade; `Completed` appears after the final fade step is submitted. `ResetPaint` restarts a surface automatically disabled after fade. Recreate Wipe2D prefabs with Paint components and references.
 
-`Wiper.InputStatus` báo nghẽn hoặc cấu hình hỏng. Wiper giữ điểm đã quy đổi khi chờ hàng đợi, thử lại điểm bị từ chối dưới dạng chấm độc lập và giữ phần đuôi khi `EndMove()` đóng lượt kéo. Bộ đệm có giới hạn. Khi tốc độ gửi vượt giới hạn này, mẫu bị bỏ sẽ tạo điểm ngắt.
+`Wiper.InputStatus` reports congestion or invalid configuration. Wiper preserves mapped points while waiting for the queue, retries refused points as independent dabs and retains the tail after `EndMove()`. Its adapter buffer is bounded; overflow coalesces the tail and breaks continuity. Custom input must retain and retry points refused with `BudgetExceeded`.
 
-## Yêu cầu
+Strokes faster than the per-frame budget queue up and finish late, in order.
+
+## Requirements
 
 - Unity 6000.3.
-- Module Tilemap được khai báo để giữ native SpriteMask trong player IL2CPP của Unity 6000.3 khi Strip Engine Code bật ([UUM-138419](https://issuetracker.unity.com/issues/19213)). Dev không cần thêm Tilemap vào scene hoặc tắt stripping.
-- Dùng Universal Renderer để hiển thị mesh. Canvas và SpriteRenderer dùng được trên Renderer2D. GPU cần format UNorm render/sample/filter; đo và checkpoint dùng Async GPU Readback.
-- Mesh cần Read/Write. Sprite nguồn dùng texture import thông thường. Atlas uGUI dùng sprite không xoay.
+- The declared Tilemap module preserves native SpriteMask in Unity 6000.3 IL2CPP players with Strip Engine Code enabled ([UUM-138419](https://issuetracker.unity3d.com/issues/19213)). No Tilemap scene object or stripping change is required.
+- Use Universal Renderer to display meshes. Canvas and SpriteRenderer also work on Renderer2D. The GPU needs renderable, sampleable, filterable UNorm formats; progress and checkpoints use Async GPU Readback.
+- Meshes need Read/Write. Source sprites use normal texture imports. uGUI atlas sprites must not be rotated.
 
-| Hệ thống | Version | Cách cài | Dùng cho |
+| System | Version | Installation | Purpose |
 | --- | --- | --- | --- |
-| `com.riseon.utils` | 6.1.1 | RiseOn scoped registry | Setup Editor và UI Project Settings |
-| `com.riseon.serializables` | 3.0.1 | RiseOn scoped registry | Tham chiếu provider, wiper và target trong scene/prefab |
-| `com.unity.render-pipelines.universal` | 17.3.0 | Unity Registry | Sprite, UI và mesh trên URP |
-| `com.unity.ugui` | 2.0.0 | Unity Package Manager | Image, Mask và EventSystem |
-| `com.unity.modules.ui` | 1.0.0 | Unity built-in | API hiển thị Canvas |
-| `com.unity.modules.physics` | 1.0.0 | Unity built-in | Raycast, collider và vật che khi vẽ mesh |
-| `com.unity.modules.physics2d` | 1.0.0 | Unity built-in | Pointer raycast cho Sprite dùng Collider2D |
-| `com.unity.modules.tilemap` | 1.0.0 | Unity built-in | Giữ native SpriteMask khi IL2CPP Strip Engine Code trên Unity 6000.3 |
-| Odin Inspector | 3.x, define `ODIN_INSPECTOR` | Import từ Sirenix hoặc Unity Asset Store | Inspector và assembly của pack |
+| `com.riseon.utils` | 6.1.1 | RiseOn scoped registry | Setup Editor and Project Settings UI |
+| `com.riseon.serializables` | 3.0.1 | RiseOn scoped registry | Scene/prefab provider, wiper and target references |
+| `com.unity.render-pipelines.universal` | 17.3.0 | Unity Registry | URP sprite, UI and mesh rendering |
+| `com.unity.ugui` | 2.0.0 | Unity Package Manager | Image, Mask and EventSystem |
+| `com.unity.modules.ui` | 1.0.0 | Unity built-in | Canvas display API |
+| `com.unity.modules.physics` | 1.0.0 | Unity built-in | Mesh raycasts, colliders and occluders |
+| `com.unity.modules.physics2d` | 1.0.0 | Unity built-in | Sprite pointer raycasts through Collider2D |
+| `com.unity.modules.tilemap` | 1.0.0 | Unity built-in | Native SpriteMask retention with Unity 6000.3 IL2CPP stripping |
+| Odin Inspector | 3.x, define `ODIN_INSPECTOR` | Sirenix or Unity Asset Store import | Pack inspectors and assemblies |
 
-## Lịch sử thay đổi
+## Changelog
 
-Xem [CHANGELOG](CHANGELOG.md). Reviewer xem [Tests](Tests/README.md) và [CONTRIBUTING](https://github.com/riseongamestudio/Paint/blob/main/CONTRIBUTING.md).
+See [CHANGELOG](CHANGELOG.md). Reviewers should read [Tests](Tests/README.md) and [CONTRIBUTING](https://github.com/riseongamestudio/Paint/blob/main/CONTRIBUTING.md).
 
-## Giấy phép
+## License
 
 [MIT](LICENSE.md).

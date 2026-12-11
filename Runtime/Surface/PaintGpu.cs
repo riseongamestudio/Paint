@@ -330,7 +330,7 @@ namespace RiseOn.Paint {
             props.SetInt(capsuleModeId, capsuleMode);
             props.SetVectorArray(capsuleSegmentsId, capsuleSegments);
             props.SetVectorArray(capsuleParamsId, capsuleParams);
-            Target(Texture, false);
+            Target(Texture);
             Draw(stamp, capsuleMode == 0 ? 6 : 7, Matrix4x4.identity);
             capsuleCount = 0;
             capsuleMode = -1;
@@ -443,7 +443,7 @@ namespace RiseOn.Paint {
             props.SetVectorArray(dabColorId, batchColor);
             props.SetVectorArray(dabBoundsId, batchBounds);
             props.SetVectorArray(dabTipId, batchTip);
-            Target(Texture, false);
+            Target(Texture);
             Draw(writer, 10, Matrix4x4.identity);
             batchCount = 0;
             batchStamp = null;

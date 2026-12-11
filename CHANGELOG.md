@@ -1,19 +1,20 @@
-# Thay đổi Paint
+# Paint changelog
 
 ## [Unreleased]
 
-- Gom lệnh vẽ, mip và readback của các surface trong một frame thành một lần submit; giữ thứ tự checkpoint/progress và scratch dùng chung.
-
-- Tính dilation mesh một lần mỗi flush trong ngân sách raster, giữ hai dấu world 512 cùng frame với workload Sprite/UI.
-
-- Khai báo module Tilemap để native SpriteMask không bị Unity 6000.3 loại khỏi player IL2CPP khi Strip Engine Code bật (UUM-138419).
+- Preserve existing render target contents for batched Wipe capsules and generic dabs, including destination blending and unoccupied texels.
+- Batch surface drawing, mip generation and readbacks into one frame submission while preserving checkpoint/progress ordering and shared scratch use.
+- Batch compatible dabs and capsules; use persistent double-buffered checkpoint readbacks and cache per-frame mapping validation. Keep reduction pass indices stable and bind the surface size for batched dab bounds.
+- Charge mesh dilation once per flush in the raster budget, allowing two 512 world dabs in the same frame as the Sprite/UI workload.
+- Declare the Tilemap module to preserve native SpriteMask in Unity 6000.3 IL2CPP players with Strip Engine Code enabled (UUM-138419).
+- Document ordered queueing above the per-frame budget and provide English developer and reviewer guides.
 
 ## [1.0.0] - 2026-12-10
 
-- Thêm surface SpriteRenderer, uGUI Image và mesh tĩnh.
-- Thêm preset Wipe, cọ RGBA/mask, input theo pointer, phép đo và tự hoàn tất.
-- Khôi phục texture trong phiên từ checkpoint và các lệnh đã ghi.
-- Trạng thái Wipe phân biệt đang đo baseline, sẵn sàng, lỗi đo và hoàn tất fade. Reset chạy lại trên surface đã tự tắt.
-- Wiper và PaintDrag giữ thứ tự đầu vào khi hàng đợi nghẽn. Điểm bị loại hoặc bị khuất tạo đoạn ngắt.
-- Replay checkpoint và journal theo ngân sách từng frame. Có giới hạn bộ nhớ trong Project Settings và API authoring có Undo.
-- Project Settings lưu cả Undo/Redo của hai giới hạn bộ nhớ khi trang còn mở và chờ nhập số xong trước khi ghi file asset.
+- Add SpriteRenderer, uGUI Image and static mesh surfaces.
+- Add the Wipe preset, RGBA/mask brushes, pointer input, progress measurement and auto-completion.
+- Recover session textures from checkpoints and recorded commands.
+- Distinguish Wipe baseline measurement, readiness, measurement failure and completed fade. Reset restarts automatically disabled surfaces.
+- Preserve input order under Wiper and PaintDrag congestion. Rejected or occluded points break stroke continuity.
+- Replay checkpoints and journals within per-frame budgets. Provide Project Settings memory limits and authoring APIs with Undo.
+- Persist Undo/Redo for both memory limits while Project Settings remains open, and wait for numeric input to finish before saving the asset.

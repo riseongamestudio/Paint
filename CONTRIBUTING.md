@@ -1,6 +1,6 @@
-# Đóng góp cho Paint
+# Contributing to Paint
 
-Tác giả và reviewer đọc [quy trình RiseOn](https://github.com/riseongamestudio/upm/blob/f2dcb42dfeb35108ad7bb104513df4f76eb5b317/CONTRIBUTING.md). Tooling và CI dùng cùng pin; launcher kiểm digest trước khi chạy.
+Authors and reviewers should read the [RiseOn process](https://github.com/riseongamestudio/upm/blob/f2dcb42dfeb35108ad7bb104513df4f76eb5b317/CONTRIBUTING.md). Tooling and CI use the same pin; the launcher verifies its digest before execution.
 
 ```text
 python tools/riseon.py bootstrap
@@ -8,4 +8,4 @@ python tools/riseon.py check --all --worktree --repository riseongamestudio/Pain
 python tools/riseon.py check --all --ref HEAD --repository riseongamestudio/Paint
 ```
 
-Reviewer chạy [Tests](Tests/README.md) trong project riêng, lưu XML, log và ảnh. Consumer dùng tarball dry-run trong project sạch có và không có Odin; cài đồng thời Wipe2D 2.0.2 và Outline trong project đối chứng.
+Reviewers run [Tests](Tests/README.md) in a separate project and retain XML, logs and images. Consumer checks install the dry-run tarball in clean projects with and without Odin; comparison projects also install Wipe2D 2.0.2 and Outline.
