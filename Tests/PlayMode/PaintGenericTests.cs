@@ -128,8 +128,6 @@ namespace RiseOn.Paint.Tests {
                 var src = new Color(.85f, .41f, .22f, .48f);
                 var seed = new Color(.28f, .72f, .51f, .61f);
                 foreach (PaintBlend operation in Enum.GetValues(typeof(PaintBlend))) {
-                    // Reset each oracle case after the previous checkpoint releases its buffers.
-                    UnityEngine.Rendering.AsyncGPUReadback.WaitAllRequests();
                     Assert.That(surface.ResetPaint(), Is.EqualTo(PaintStatus.Ready));
                     Dot(surface, new Brush(6, 1, color: seed));
                     yield return null;

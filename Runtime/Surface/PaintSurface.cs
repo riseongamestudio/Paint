@@ -267,7 +267,7 @@ namespace RiseOn.Paint {
 
         private PaintStatus ProgressStatus() {
             if (progressFailed || resetOnLoss) return PaintStatus.ProgressUnavailable;
-            return wipePreset && baseline <= 0 ? PaintStatus.Pending : PaintStatus.Ready;
+            return recoveryPending || (wipePreset && baseline <= 0) ? PaintStatus.Pending : PaintStatus.Ready;
         }
 
         private static bool Accepted(PaintStatus status) => status is PaintStatus.Ready or PaintStatus.ProgressUnavailable;
@@ -283,6 +283,13 @@ namespace RiseOn.Paint {
             if (recovering || !gpu.IsValid) {
                 Recover(ref budget);
                 return;
+            }
+            if (recoveryPending) {
+                PrepareRecovery();
+                if (recoveryPending) return;
+                var expected = generation;
+                SetStatus(isActiveAndEnabled && !paused ? WriteStatus() : PaintStatus.Inactive);
+                if (destroying || generation != expected || gpu == null) return;
             }
             var currentGeneration = generation;
             ConsumeProgress();
