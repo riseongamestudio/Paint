@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Own checkpoint buffers, journals, callbacks and reservations per session. Reset and destruction retire pending requests independently; temporary budget pressure defers preparation without permanently disabling recovery.
+- Test pending checkpoints across repeated reset, destruction, texture loss and deferred preparation, including byte-for-byte recovered artwork and reservation cleanup. Blend tests reset without a global GPU wait.
+
 - Preserve existing render target contents for batched Wipe capsules and generic dabs, including destination blending and unoccupied texels.
 - Batch surface drawing, mip generation and readbacks into one frame submission while preserving checkpoint/progress ordering and shared scratch use.
 - Batch compatible dabs and capsules; use persistent double-buffered checkpoint readbacks and cache per-frame mapping validation. Keep reduction pass indices stable and bind the surface size for batched dab bounds.
