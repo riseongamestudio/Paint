@@ -13,7 +13,6 @@
 - Declare the Tilemap module to preserve native SpriteMask in Unity 6000.3 IL2CPP players with Strip Engine Code enabled (UUM-138419).
 - Document ordered queueing above the per-frame budget and provide English developer and reviewer guides.
 
-## [1.0.0] - 2026-12-10
 
 - Add SpriteRenderer, uGUI Image and static mesh surfaces.
 - Add the Wipe preset, RGBA/mask brushes, pointer input, progress measurement and auto-completion.
