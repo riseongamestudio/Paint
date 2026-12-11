@@ -36,19 +36,19 @@ namespace RiseOn.Paint {
         internal void Reduce(in PaintProgressSettings settings) {
             props.Clear();
             ProgressProperties(settings);
-            props.SetTexture("_PreviousInt", Texture);
-            props.SetTexture("_ShapeInt", shape);
-            props.SetTexture("_RegionInt", settings.region != null ? settings.region : Texture2D.whiteTexture);
-            props.SetTexture("_GoalInt", settings.goalTexture != null ? settings.goalTexture : Texture2D.blackTexture);
-            props.SetFloat("_UseRegion", settings.region != null ? 1 : 0);
-            props.SetVector("_ReduceSize", sizeVector);
+            props.SetTexture(previousIntId, Texture);
+            props.SetTexture(shapeIntId, shape);
+            props.SetTexture(regionIntId, settings.region != null ? settings.region : Texture2D.whiteTexture);
+            props.SetTexture(goalIntId, settings.goalTexture != null ? settings.goalTexture : Texture2D.blackTexture);
+            props.SetFloat(useRegionId, settings.region != null ? 1 : 0);
+            props.SetVector(reduceSizeId, sizeVector);
             Target(reductions[0], false);
             Draw(writer, 8, Matrix4x4.identity);
             for (var i = 1; i < reductions.Count; i++) {
                 var source = reductions[i - 1];
                 props.Clear();
-                props.SetTexture("_PreviousInt", source);
-                props.SetVector("_ReduceSize", new Vector4(source.width / 2, source.height, 0, 0));
+                props.SetTexture(previousIntId, source);
+                props.SetVector(reduceSizeId, new Vector4(source.width / 2, source.height, 0, 0));
                 Target(reductions[i], false);
                 Draw(writer, 9, Matrix4x4.identity);
             }
@@ -59,22 +59,22 @@ namespace RiseOn.Paint {
             CopyToScratch(Matrix4x4.identity);
             props.Clear();
             ProgressProperties(settings);
-            props.SetTexture("_Previous", scratch);
-            props.SetTexture("_Shape", shape);
-            props.SetTexture("_Region", settings.region != null ? settings.region : Texture2D.whiteTexture);
-            props.SetVector("_PaintSize", sizeVector);
-            props.SetFloat("_Delta", fraction);
+            props.SetTexture(previousId, scratch);
+            props.SetTexture(shapeId, shape);
+            props.SetTexture(regionId, settings.region != null ? settings.region : Texture2D.whiteTexture);
+            props.SetVector(paintSizeId, sizeVector);
+            props.SetFloat(deltaId, fraction);
             Target(Texture, false);
             Draw(writer, 7, Matrix4x4.identity);
             meshDirty = mesh != null;
         }
 
         private void ProgressProperties(in PaintProgressSettings settings) {
-            props.SetVector("_ProgressParams", settings.tests);
-            props.SetVector("_GoalColor", settings.goal);
-            props.SetFloat("_Mode", color ? 1 : 0);
-            props.SetFloat("_UseGoal", settings.goalTexture != null ? 1 : 0);
-            props.SetTexture("_Goal", settings.goalTexture != null ? settings.goalTexture : Texture2D.blackTexture);
+            props.SetVector(progressParamsId, settings.tests);
+            props.SetVector(goalColorId, settings.goal);
+            props.SetFloat(modeId, color ? 1 : 0);
+            props.SetFloat(useGoalId, settings.goalTexture != null ? 1 : 0);
+            props.SetTexture(goalId, settings.goalTexture != null ? settings.goalTexture : Texture2D.blackTexture);
         }
 
         private bool ReductionValid() {

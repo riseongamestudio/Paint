@@ -85,7 +85,33 @@ namespace RiseOn.Paint {
             allocated -= bytes;
         }
 
-        private readonly CommandBuffer cmd = new() { name = "RiseOn Paint" };
+        private static readonly CommandBuffer frameCommands = new() { name = "RiseOn Paint Frame" };
+        private static bool recordingFrame;
+        private readonly CommandBuffer localCommands = new() { name = "RiseOn Paint" };
+        private CommandBuffer cmd => recordingFrame ? frameCommands : localCommands;
+
+        internal static void BeginFrame() => recordingFrame = true;
+
+        internal static void EndFrame() {
+            try { SubmitFrame(); }
+            finally { recordingFrame = false; }
+        }
+
+        private static void SubmitFrame() {
+            if (frameCommands.sizeInBytes == 0) return;
+            try { Graphics.ExecuteCommandBuffer(frameCommands); }
+            finally { frameCommands.Clear(); }
+        }
+
+        internal void GenerateMips(RenderTexture texture) {
+            if (recordingFrame) frameCommands.GenerateMips(texture);
+            else texture.GenerateMips();
+        }
+
+        internal void Readback(RenderTexture texture, int mip, Action<AsyncGPUReadbackRequest> callback) {
+            if (recordingFrame) frameCommands.RequestAsyncReadback(texture, mip, callback);
+            else AsyncGPUReadback.Request(texture, mip, callback);
+        }
         private readonly MaterialPropertyBlock props = new();
         private readonly Material stamp, writer;
         private readonly bool color;
@@ -161,11 +187,11 @@ namespace RiseOn.Paint {
                     scratchLease = Scratch.Acquire(size, physical, shapeBytes);
                     scratch = scratchLease.texture;
                 }
-                stamp.SetVector("_TexSize", sizeVector);
-                stamp.SetTexture("_SpriteTex", spriteData?.Alpha ?? Texture2D.whiteTexture as Texture);
-                stamp.SetTexture("_ClipTex", clipData?.Alpha ?? Texture2D.whiteTexture as Texture);
-                stamp.SetVector("_ClipParams", new Vector4(clip.cutoff, clip.inside ? 1 : 0));
-                stamp.SetMatrix("_ClipMatrix", clip.matrix);
+                stamp.SetVector(texSizeId, sizeVector);
+                stamp.SetTexture(spriteTexId, spriteData?.Alpha ?? Texture2D.whiteTexture as Texture);
+                stamp.SetTexture(clipTexId, clipData?.Alpha ?? Texture2D.whiteTexture as Texture);
+                stamp.SetVector(clipParamsId, new Vector4(clip.cutoff, clip.inside ? 1 : 0));
+                stamp.SetMatrix(clipMatrixId, clip.matrix);
                 if (wipe) {
                     Target(shape, false);
                     Draw(stamp, 2, Matrix4x4.identity);
@@ -175,17 +201,17 @@ namespace RiseOn.Paint {
                     Target(shape, false);
                     cmd.ClearRenderTarget(false, true, Color.clear);
                     props.Clear();
-                    props.SetFloat("_UvChannel", channel);
+                    props.SetFloat(uvChannelId, channel);
                     cmd.DrawMesh(mesh, Matrix4x4.identity, writer, slot, 4, props);
                     Target(donor, false);
                     props.Clear();
-                    props.SetTexture("_Shape", shape);
-                    props.SetVector("_PaintSize", sizeVector);
+                    props.SetTexture(shapeId, shape);
+                    props.SetVector(paintSizeId, sizeVector);
                     Draw(writer, 5, Matrix4x4.identity);
                 }
                 Seed(setup.InitState);
                 Execute();
-                if (wipe) shape.GenerateMips();
+                if (wipe) GenerateMips(shape);
             } catch {
                 Dispose();
                 throw;
@@ -240,9 +266,9 @@ namespace RiseOn.Paint {
                 if (init is WipeInitState.Visible) Draw(stamp, 2, Matrix4x4.identity);
                 else cmd.ClearRenderTarget(false, true, Color.clear);
             } else {
-                props.SetTexture("_Initial", initial != null ? initial : Texture2D.blackTexture);
-                props.SetTexture("_Shape", shape != null ? shape : Texture2D.whiteTexture as Texture);
-                props.SetFloat("_Mode", color ? 1 : 0);
+                props.SetTexture(initialId, initial != null ? initial : Texture2D.blackTexture);
+                props.SetTexture(shapeId, shape != null ? shape : Texture2D.whiteTexture as Texture);
+                props.SetFloat(modeId, color ? 1 : 0);
                 if (initial == null) cmd.ClearRenderTarget(false, true, Color.clear);
                 else Draw(writer, 0, Matrix4x4.identity);
                 meshDirty = mesh != null;
@@ -256,16 +282,16 @@ namespace RiseOn.Paint {
             var matrix = texelToUV * Matrix4x4.TRS((a + b) * .5f, Quaternion.Euler(0, 0, angle),
                 new Vector3(length + 2 * r, 2 * r, 1)) * centerQuad;
             props.Clear();
-            props.SetVector("_Segment", new Vector4(a.x, a.y, b.x, b.y));
-            props.SetFloat("_Radius", r);
-            props.SetFloat("_Hardness", hardness);
+            props.SetVector(segmentId, new Vector4(a.x, a.y, b.x, b.y));
+            props.SetFloat(radiusId, r);
+            props.SetFloat(hardnessId, hardness);
             Target(Texture);
             Draw(stamp, mode is WipeMode.Erase ? 0 : 1, matrix);
         }
 
         internal void FadeWipe(bool visible, float fraction) {
             props.Clear();
-            props.SetVector("_Fade", new Vector4(visible ? 1 : 0, fraction, 0, 0));
+            props.SetVector(fadeId, new Vector4(visible ? 1 : 0, fraction, 0, 0));
             Target(Texture);
             Draw(stamp, 3, Matrix4x4.identity);
         }
@@ -296,13 +322,13 @@ namespace RiseOn.Paint {
                 Quaternion.identity, new Vector3(bounds.width * sizeVector.z, bounds.height * sizeVector.w, 1));
             CopyToScratch(roi);
             props.Clear();
-            props.SetTexture("_Previous", scratch);
-            props.SetTexture("_Shape", shape);
-            props.SetFloat("_Mode", color ? 1 : 0);
-            props.SetVector("_BrushColor", dab.brush.Color);
-            props.SetVector("_BrushParams", new Vector4(dab.brush.Hardness, dab.opacity, (int)dab.brush.Blend, .25f * dab.radius));
-            props.SetFloat("_UseTip", dab.brush.Stamp != null ? 1 : 0);
-            props.SetTexture("_Tip", dab.brush.Stamp != null ? dab.brush.Stamp : Texture2D.whiteTexture);
+            props.SetTexture(previousId, scratch);
+            props.SetTexture(shapeId, shape);
+            props.SetFloat(modeId, color ? 1 : 0);
+            props.SetVector(brushColorId, dab.brush.Color);
+            props.SetVector(brushParamsId, new Vector4(dab.brush.Hardness, dab.opacity, (int)dab.brush.Blend, .25f * dab.radius));
+            props.SetFloat(useTipId, dab.brush.Stamp != null ? 1 : 0);
+            props.SetTexture(tipId, dab.brush.Stamp != null ? dab.brush.Stamp : Texture2D.whiteTexture);
             Target(Texture);
             if (dab.project) {
                 var n = dab.normal;
@@ -310,17 +336,17 @@ namespace RiseOn.Paint {
                 var x = Vector3.ProjectOnPlane(axis, n).normalized / dab.radius;
                 var y = Vector3.Cross(n, x);
                 Rotate(dab.brush.AngleDegrees, ref x, ref y);
-                props.SetVector("_WorldCenter", dab.center);
-                props.SetVector("_WorldNormal", n);
-                props.SetVector("_WorldX", x);
-                props.SetVector("_WorldY", y);
-                props.SetMatrix("_PaintObject", dab.matrix);
-                props.SetMatrix("_PaintNormal", dab.matrix.inverse.transpose);
-                props.SetFloat("_UvChannel", channel);
+                props.SetVector(worldCenterId, dab.center);
+                props.SetVector(worldNormalId, n);
+                props.SetVector(worldXId, x);
+                props.SetVector(worldYId, y);
+                props.SetMatrix(paintObjectId, dab.matrix);
+                props.SetMatrix(paintNormalId, dab.matrix.inverse.transpose);
+                props.SetFloat(uvChannelId, channel);
                 cmd.DrawMesh(mesh, Matrix4x4.identity, writer, slot, 3, props);
             } else {
-                props.SetVector("_Qx", new Vector4(dab.x.x, dab.x.y, -Vector2.Dot(dab.x, dab.uv), 0));
-                props.SetVector("_Qy", new Vector4(dab.y.x, dab.y.y, -Vector2.Dot(dab.y, dab.uv), 0));
+                props.SetVector(qxId, new Vector4(dab.x.x, dab.x.y, -Vector2.Dot(dab.x, dab.uv), 0));
+                props.SetVector(qyId, new Vector4(dab.y.x, dab.y.y, -Vector2.Dot(dab.y, dab.uv), 0));
                 Draw(writer, 2, roi);
             }
             meshDirty |= mesh != null;
@@ -336,7 +362,7 @@ namespace RiseOn.Paint {
         private void CopyToScratch(Matrix4x4 roi) {
             Target(scratch);
             props.Clear();
-            props.SetTexture("_Previous", Texture);
+            props.SetTexture(previousId, Texture);
             Draw(writer, 1, roi);
         }
 
@@ -344,15 +370,17 @@ namespace RiseOn.Paint {
             if (meshDirty) {
                 CopyToScratch(Matrix4x4.identity);
                 props.Clear();
-                props.SetTexture("_Previous", scratch);
-                props.SetTexture("_Shape", donor);
-                props.SetVector("_PaintSize", sizeVector);
+                props.SetTexture(previousId, scratch);
+                props.SetTexture(shapeId, donor);
+                props.SetVector(paintSizeId, sizeVector);
                 Target(Texture, false);
                 Draw(writer, 6, Matrix4x4.identity);
                 meshDirty = false;
             }
-            Graphics.ExecuteCommandBuffer(cmd);
-            cmd.Clear();
+            if (!recordingFrame) {
+                Graphics.ExecuteCommandBuffer(localCommands);
+                localCommands.Clear();
+            }
         }
 
         private void Target(RenderTexture rt, bool preserve = true) {
@@ -390,7 +418,9 @@ namespace RiseOn.Paint {
 
         private void Free() {
             allocated -= bytesReserved;
-            cmd.Dispose();
+            // Reentrant listeners may destroy a surface while a peer still records.
+            if (recordingFrame) SubmitFrame();
+            localCommands.Dispose();
             Destroy(Texture);
             if (shape != spriteData?.Alpha) Destroy(shape);
             scratchLease?.Dispose();

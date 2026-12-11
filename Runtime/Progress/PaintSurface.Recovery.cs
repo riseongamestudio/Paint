@@ -122,7 +122,7 @@ namespace RiseOn.Paint {
             checkpointSource.Acquire();
             nextCheckpoint = Time.unscaledTime + .5f;
             try {
-                AsyncGPUReadback.Request(checkpointSource.Texture, 0, checkpointCallback);
+                checkpointSource.Readback(checkpointSource.Texture, 0, checkpointCallback);
             } catch (Exception e) {
                 Debug.LogWarning("Paint checkpoint: " + e.Message, this);
                 CompleteCheckpoint(default, true);

@@ -76,9 +76,14 @@ namespace RiseOn.Paint {
             using var measurement = flushMarker.Auto();
             head %= count;
             var budget = new PaintFrameBudget();
-            for (var i = 0; i < count; i++) {
-                var surface = surfaces[(head + i) % count];
-                if (surface != null) surface.Tick(ref budget);
+            PaintGpu.BeginFrame();
+            try {
+                for (var i = 0; i < count; i++) {
+                    var surface = surfaces[(head + i) % count];
+                    if (surface != null) surface.Tick(ref budget);
+                }
+            } finally {
+                PaintGpu.EndFrame();
             }
             head++;
             surfaces.RemoveAll(surface => surface == null);

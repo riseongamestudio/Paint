@@ -8,6 +8,45 @@ using Object = UnityEngine.Object;
 namespace RiseOn.Paint.Tests {
     public sealed class PaintGenericTests {
         [UnityTest]
+        public IEnumerator FrameBatchKeepsSharedScratchAndReadbacksInOrder() {
+            var sprite = SolidSprite(32, 32);
+            var first = SpriteTarget(sprite, out var a);
+            var second = SpriteTarget(sprite, out var b);
+            PaintWipeTests.Set(a, "format", PaintFormat.Color);
+            PaintWipeTests.Set(b, "format", PaintFormat.Color);
+            try {
+                first.SetActive(true);
+                second.SetActive(true);
+                Dot(a, new Brush(8, 1, color: Color.red, blend: PaintBlend.Replace));
+                Dot(b, new Brush(8, 1, color: Color.green, blend: PaintBlend.Replace));
+                var budget = new PaintFrameBudget();
+                var received = 0;
+                PaintGpu.BeginFrame();
+                try {
+                    a.Tick(ref budget);
+                    b.Tick(ref budget);
+                    foreach (var surface in new[] { a, b }) {
+                        var gpu = (PaintGpu)typeof(PaintSurface).GetField("gpu",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(surface);
+                        var expected = surface == a ? new Color32(255, 0, 0, 255) : new Color32(0, 255, 0, 255);
+                        gpu.Readback((RenderTexture)surface.Texture, 0, request => {
+                            Assert.That(request.hasError, Is.False);
+                            Assert.That(request.GetData<Color32>()[16 * 32 + 16], Is.EqualTo(expected));
+                            received++;
+                        });
+                    }
+                } finally {
+                    PaintGpu.EndFrame();
+                }
+                var deadline = Time.realtimeSinceStartup + 4;
+                while (received < 2 && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.That(received, Is.EqualTo(2));
+            } finally {
+                Object.Destroy(first); Object.Destroy(second); Object.Destroy(sprite.texture); Object.Destroy(sprite);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator BlendMatchesPremultipliedByteOracle() {
             var sprite = SolidSprite(31, 27);
             var carrier = SpriteTarget(sprite, out var surface);

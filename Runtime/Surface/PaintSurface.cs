@@ -343,7 +343,7 @@ namespace RiseOn.Paint {
                 PaintScheduler.ReleaseReadback();
                 return;
             }
-            if (!isBaseline) gpu.Texture.GenerateMips();
+            if (!isBaseline) gpu.GenerateMips(gpu.Texture);
             StartProgressRead(source, gpu.Mip, isBaseline);
             if (!isBaseline) {
                 dirty = false;
@@ -381,7 +381,7 @@ namespace RiseOn.Paint {
             resultGeneration = generation;
             resultRevision = revision;
             try {
-                AsyncGPUReadback.Request(texture, mip, progressCallback);
+                readSource.Readback(texture, mip, progressCallback);
             } catch (Exception e) {
                 Debug.LogWarning("Paint: " + e.Message, this);
                 CompleteProgressRead(true);
