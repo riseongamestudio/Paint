@@ -434,6 +434,7 @@ namespace RiseOn.Paint {
             props.SetTexture(previousId, scratch);
             props.SetTexture(shapeId, shape);
             props.SetFloat(modeId, color ? 1 : 0);
+            props.SetVector(paintSizeId, sizeVector);
             props.SetTexture(tipId, batchStamp != null ? batchStamp : Texture2D.whiteTexture);
             props.SetInt(dabCountId, batchCount);
             props.SetVectorArray(dabQxId, batchQx);
