@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Update the served RiseOn Utils dependency to 6.1.2 for the first public package release.
 - Own checkpoint buffers, journals, callbacks and reservations per session. Reset and destruction retire pending requests independently; temporary budget pressure defers preparation without permanently disabling recovery.
 - Test pending checkpoints across repeated reset, destruction, texture loss and deferred preparation, including byte-for-byte recovered artwork and reservation cleanup. Blend tests reset without a global GPU wait.
 

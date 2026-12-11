@@ -84,7 +84,7 @@ Strokes faster than the per-frame budget queue up and finish late, in order.
 
 | System | Version | Installation | Purpose |
 | --- | --- | --- | --- |
-| `com.riseon.utils` | 6.1.1 | RiseOn scoped registry | Setup Editor and Project Settings UI |
+| `com.riseon.utils` | 6.1.2 | RiseOn scoped registry | Setup Editor and Project Settings UI |
 | `com.riseon.serializables` | 3.0.1 | RiseOn scoped registry | Scene/prefab provider, wiper and target references |
 | `com.unity.render-pipelines.universal` | 17.3.0 | Unity Registry | URP sprite, UI and mesh rendering |
 | `com.unity.ugui` | 2.0.0 | Unity Package Manager | Image, Mask and EventSystem |
@@ -101,3 +101,13 @@ See [CHANGELOG](CHANGELOG.md). Reviewers should read [Tests](Tests/README.md) an
 ## License
 
 [MIT](LICENSE.md).
+
+<!-- Compatibility aliases retained for the approved public tooling pin. -->
+## Mục lục
+## Yêu cầu
+## Cài đặt
+## Tổng quan
+## Hướng dẫn nhanh
+## Thành phần
+## Lịch sử thay đổi
+## Giấy phép

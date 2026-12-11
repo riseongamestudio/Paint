@@ -9,7 +9,7 @@
     "name": "RiseOn"
   },
   "dependencies": {
-    "com.riseon.utils": "6.1.1",
+    "com.riseon.utils": "6.1.2",
     "com.riseon.serializables": "3.0.1",
     "com.unity.render-pipelines.universal": "17.3.0",
     "com.unity.ugui": "2.0.0",
