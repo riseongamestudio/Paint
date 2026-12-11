@@ -15,7 +15,9 @@ Shader "Hidden/RiseOn/Paint/Stamp"
     CGINCLUDE
     #include "UnityCG.cginc"
 
-    sampler2D _SpriteTex, _ExternalAlpha, _Snapshot;
+    sampler2D _SpriteTex, _ExternalAlpha, _Snapshot, _Previous;
+    int _CapsuleCount, _CapsuleMode;
+    float4 _CapsuleSegments[32], _CapsuleParams[32];
     float _UseExternalAlpha;
     float4 _TexSize;
     float4 _Segment;
@@ -76,6 +78,31 @@ Shader "Hidden/RiseOn/Paint/Stamp"
 
         return alpha * lerp(1 - inside, inside, _ClipParams.y);
     }
+
+    float CapsuleCoverage(float2 maskUV, int n)
+    {
+        float2 p = maskUV * _TexSize.xy;
+        float2 a = _CapsuleSegments[n].xy;
+        float2 ab = _CapsuleSegments[n].zw - a;
+        float h = saturate(dot(p - a, ab) / max(dot(ab, ab), 1e-6));
+        float t = length(p - a - ab * h) / max(_CapsuleParams[n].x, 1e-4);
+        return saturate((1 - t) / max(1 - _CapsuleParams[n].y, 1e-4));
+    }
+
+    float CapsuleMaximum(float2 maskUV, bool reveal)
+    {
+        float value = 0;
+        [loop] for (int n = 0; n < 32; n++)
+        {
+            if (n >= _CapsuleCount) break;
+            float c = CapsuleCoverage(maskUV, n);
+            value = max(value, reveal ? c * SpriteAlpha(maskUV) : c);
+        }
+        return value;
+    }
+
+    float4 CapsuleEraseBatch(v2f i) : SV_Target { return (1 - CapsuleMaximum(i.maskUV, false)).xxxx; }
+    float4 CapsuleRevealBatch(v2f i) : SV_Target { return CapsuleMaximum(i.maskUV, true).xxxx; }
     ENDCG
 
     SubShader
@@ -167,6 +194,24 @@ Shader "Hidden/RiseOn/Paint/Stamp"
             #pragma vertex vertStamp
             #pragma fragment frag
             fixed4 frag (v2f i) : SV_Target { return tex2D(_Snapshot, i.maskUV); }
+            ENDCG
+        }
+        Pass
+        {
+            BlendOp Min
+            Blend One One
+            CGPROGRAM
+            #pragma vertex vertStamp
+            #pragma fragment CapsuleEraseBatch
+            ENDCG
+        }
+        Pass
+        {
+            BlendOp Max
+            Blend One One
+            CGPROGRAM
+            #pragma vertex vertStamp
+            #pragma fragment CapsuleRevealBatch
             ENDCG
         }
     }

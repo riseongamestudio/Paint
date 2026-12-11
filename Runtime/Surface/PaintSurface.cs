@@ -35,6 +35,10 @@ namespace RiseOn.Paint {
         private PaintGpu readSource;
         private long readbackBytes;
         private Action<AsyncGPUReadbackRequest> progressCallback;
+        private int mappingCacheFrame = -1;
+        private bool mappingCacheResult;
+        private int wipeMapCacheGeneration = -1;
+        private float wipeMapScale;
 
         [ShowInInspector, ReadOnly]
         public PaintStatus Status { get; private set; } = PaintStatus.Pending;
@@ -133,6 +137,8 @@ namespace RiseOn.Paint {
             if (destroying || !gameObject.activeInHierarchy || !Application.isPlaying) return PaintStatus.Inactive;
             generation++;
             paintEpoch++;
+            mappingCacheFrame = -1;
+            wipeMapCacheGeneration = -1;
             revision = measuredRevision = 0;
             DropQueue();
             ReleaseBinding();
@@ -228,12 +234,15 @@ namespace RiseOn.Paint {
 
         private bool ValidMapping() {
             if (mappingInvalid) return false;
-            if (!MappingValid() || !OwnsBinding(binding) || !ClipMatches()) {
+            if (mappingCacheFrame == Time.frameCount) return mappingCacheResult;
+            mappingCacheFrame = Time.frameCount;
+            mappingCacheResult = MappingValid() && OwnsBinding(binding) && ClipMatches();
+            if (!mappingCacheResult) {
                 mappingInvalid = true;
                 DropQueue();
                 SetStatus(PaintStatus.InvalidSetup);
             }
-            return !mappingInvalid;
+            return mappingCacheResult;
         }
 
         private bool ClipMatches() {

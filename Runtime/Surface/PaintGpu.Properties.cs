@@ -23,6 +23,13 @@ namespace RiseOn.Paint {
         private static readonly int progressParamsId = Shader.PropertyToID("_ProgressParams");
         private static readonly int qxId = Shader.PropertyToID("_Qx");
         private static readonly int qyId = Shader.PropertyToID("_Qy");
+        private static readonly int dabCountId = Shader.PropertyToID("_DabCount");
+        private static readonly int dabQxId = Shader.PropertyToID("_DabQx");
+        private static readonly int dabQyId = Shader.PropertyToID("_DabQy");
+        private static readonly int dabParamsId = Shader.PropertyToID("_DabParams");
+        private static readonly int dabColorId = Shader.PropertyToID("_DabColor");
+        private static readonly int dabBoundsId = Shader.PropertyToID("_DabBounds");
+        private static readonly int dabTipId = Shader.PropertyToID("_DabTip");
         private static readonly int radiusId = Shader.PropertyToID("_Radius");
         private static readonly int reduceSizeId = Shader.PropertyToID("_ReduceSize");
         private static readonly int regionId = Shader.PropertyToID("_Region");
@@ -41,5 +48,9 @@ namespace RiseOn.Paint {
         private static readonly int worldNormalId = Shader.PropertyToID("_WorldNormal");
         private static readonly int worldXId = Shader.PropertyToID("_WorldX");
         private static readonly int worldYId = Shader.PropertyToID("_WorldY");
+        private static readonly int capsuleCountId = Shader.PropertyToID("_CapsuleCount");
+        private static readonly int capsuleModeId = Shader.PropertyToID("_CapsuleMode");
+        private static readonly int capsuleSegmentsId = Shader.PropertyToID("_CapsuleSegments");
+        private static readonly int capsuleParamsId = Shader.PropertyToID("_CapsuleParams");
     }
 }

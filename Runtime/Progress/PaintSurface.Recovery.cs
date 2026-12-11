@@ -1,6 +1,7 @@
 ﻿using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Unity.Collections;
 
 namespace RiseOn.Paint {
     public abstract partial class PaintSurface {
@@ -27,7 +28,11 @@ namespace RiseOn.Paint {
         private long memoryReservation, checkpointStaging;
         private int replayIndex;
         private bool recovering;
-        private byte[] snapshot;
+        private NativeArray<byte>[] snapshots;
+        private int activeSnapshot;
+        private int checkpointSnapshot;
+        private bool retireSnapshots;
+        private NativeArray<byte> Snapshot => snapshots != null && snapshots.Length > activeSnapshot ? snapshots[activeSnapshot] : default;
         private uint snapshotRevision, checkpointGeneration, checkpointRevision;
         private float nextCheckpoint;
         private bool resetOnLoss, checkpointInFlight;
@@ -48,11 +53,21 @@ namespace RiseOn.Paint {
             if (journal != null) Array.Clear(journal, 0, journalCount);
             journal = null;
             journalCount = 0;
-            snapshot = null;
+            if (snapshots != null) {
+                if (checkpointInFlight) retireSnapshots = true;
+                else DisposeSnapshots();
+            }
             snapshotRevision = 0;
         }
 
         private void PrepareRecovery() {
+            // A pending readback owns both buffers until its callback returns. Do not
+            // reallocate or dispose them during reset/unload; the callback will retire
+            // them on the main thread.
+            if (retireSnapshots && snapshots != null) {
+                resetOnLoss = true;
+                return;
+            }
             if (!gpu.CanRead) {
                 resetOnLoss = true;
                 return;
@@ -61,15 +76,23 @@ namespace RiseOn.Paint {
             var cost = bytes + JournalBytes;
             long staging = bytes;
             foreach (var surface in PaintScheduler.SurfacesForBudget)
-                if (surface != null && surface.snapshot != null)
-                    staging = Math.Max(staging, surface.snapshot.LongLength);
+                if (surface != null && surface.snapshots != null)
+                    staging = Math.Max(staging, bytes);
+            // Two persistent buffers are required: the active recovery snapshot must
+            // remain immutable while the GPU fills the next checkpoint.
+            cost = checked(bytes * 2 + JournalBytes);
             if (cost + staging + checkpointAllocated > PaintLimits.CheckpointBytes) {
                 resetOnLoss = true;
                 return;
             }
             checkpointAllocated += cost;
             memoryReservation = cost;
-            snapshot = new byte[bytes];
+            snapshots = new[] {
+                new NativeArray<byte>(bytes, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                new NativeArray<byte>(bytes, Allocator.Persistent, NativeArrayOptions.UninitializedMemory)
+            };
+            activeSnapshot = 0;
+            checkpointSnapshot = 1;
             journal = new Mutation[JournalLimit];
             checkpointCallback ??= CompleteCheckpoint;
         }
@@ -97,7 +120,7 @@ namespace RiseOn.Paint {
 
         private void RequestCheckpoint(ref PaintFrameBudget budget) {
             if (!WantsCheckpoint || incomingCheckpoints != 0 || !PaintScheduler.AcquireReadback(true)) return;
-            checkpointStaging = snapshot.LongLength;
+            checkpointStaging = Snapshot.Length;
             if (checkpointStaging + checkpointAllocated > PaintLimits.CheckpointBytes) {
                 PaintScheduler.ReleaseReadback(true);
                 if (checkpointStaging + memoryReservation > PaintLimits.CheckpointBytes) {
@@ -118,11 +141,12 @@ namespace RiseOn.Paint {
             checkpointInFlight = true;
             checkpointGeneration = generation;
             checkpointRevision = revision;
+            checkpointSnapshot = 1 - activeSnapshot;
             checkpointSource = gpu;
             checkpointSource.Acquire();
             nextCheckpoint = Time.unscaledTime + .5f;
             try {
-                checkpointSource.Readback(checkpointSource.Texture, 0, checkpointCallback);
+                checkpointSource.ReadbackInto(snapshots[checkpointSnapshot], checkpointSource.Texture, 0, checkpointCallback);
             } catch (Exception e) {
                 Debug.LogWarning("Paint checkpoint: " + e.Message, this);
                 CompleteCheckpoint(default, true);
@@ -132,20 +156,20 @@ namespace RiseOn.Paint {
         private void CompleteCheckpoint(AsyncGPUReadbackRequest request) => CompleteCheckpoint(request, request.hasError);
 
         private void CompleteCheckpoint(AsyncGPUReadbackRequest request, bool error) {
-            checkpointSource.Release();
+            checkpointSource?.Release();
             checkpointSource = null;
             checkpointInFlight = false;
             checkpointAllocated -= checkpointStaging;
             incomingCheckpoints -= checkpointStaging;
             checkpointStaging = 0;
             PaintScheduler.ReleaseReadback(true);
-            if (destroying || checkpointGeneration != generation || snapshot == null) return;
-            if (!error) {
-                var data = request.GetData<byte>();
-                error = data.Length != snapshot.Length;
-                if (!error) {
+            if (!error && snapshots != null && checkpointSnapshot >= 0 && checkpointSnapshot < snapshots.Length) {
+                error = request.hasError || !snapshots[checkpointSnapshot].IsCreated ||
+                    snapshots[checkpointSnapshot].Length != Snapshot.Length;
+                if (!error && !destroying && checkpointGeneration == generation) {
+                    // The callback only publishes the GPU-owned buffer. No main-thread memcpy.
+                    activeSnapshot = checkpointSnapshot;
                     checkpointFailures = 0;
-                    data.CopyTo(snapshot);
                     snapshotRevision = checkpointRevision;
                     var skip = 0;
                     while (skip < journalCount && journal[skip].revision <= snapshotRevision) skip++;
@@ -154,10 +178,20 @@ namespace RiseOn.Paint {
                     journalCount -= skip;
                 }
             }
+            if (retireSnapshots && snapshots != null) DisposeSnapshots();
+            if (destroying || checkpointGeneration != generation || !Snapshot.IsCreated) return;
             if (!error || ++checkpointFailures < 2) return;
             resetOnLoss = true;
             ClearHistory();
             if (isActiveAndEnabled && !completed && !mappingInvalid) SetStatus(PaintStatus.ProgressUnavailable);
+        }
+
+        private void DisposeSnapshots() {
+            if (snapshots == null) return;
+            for (var i = 0; i < snapshots.Length; i++)
+                if (snapshots[i].IsCreated) snapshots[i].Dispose();
+            snapshots = null;
+            retireSnapshots = false;
         }
 
         private void Recover(ref PaintFrameBudget budget) {
@@ -181,12 +215,12 @@ namespace RiseOn.Paint {
                             gpu.FadeWipe(wipe.InitState is WipeInitState.Hidden, 1);
                             gpu.Execute();
                         } else {
-                            var bytes = snapshot.LongLength;
+                            var bytes = (long)Snapshot.Length;
                             if (bytes + ReservedCheckpointBytes > PaintLimits.CheckpointBytes)
                                 throw new PaintBudgetException();
                             checkpointAllocated += bytes;
                             try {
-                                gpu.Restore(snapshot);
+                                gpu.Restore(Snapshot);
                             } finally {
                                 checkpointAllocated -= bytes;
                             }

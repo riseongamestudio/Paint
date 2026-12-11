@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
+using Unity.Collections;
 using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint {
@@ -112,7 +113,29 @@ namespace RiseOn.Paint {
             if (recordingFrame) frameCommands.RequestAsyncReadback(texture, mip, callback);
             else AsyncGPUReadback.Request(texture, mip, callback);
         }
+
+        // The destination is owned by the surface for the complete lifetime of the
+        // request.  Keeping the request in the frame command buffer preserves the
+        // ordering with the writes recorded earlier in this frame.
+        internal void ReadbackInto(NativeArray<byte> destination, RenderTexture texture, int mip,
+            Action<AsyncGPUReadbackRequest> callback) {
+            if (recordingFrame)
+                frameCommands.RequestAsyncReadbackIntoNativeArray(ref destination, texture, mip, callback);
+            else
+                AsyncGPUReadback.RequestIntoNativeArray(ref destination, texture, mip, callback);
+        }
+        private const int BatchLimit = 32;
         private readonly MaterialPropertyBlock props = new();
+        private readonly Vector4[] batchQx = new Vector4[BatchLimit];
+        private readonly Vector4[] batchQy = new Vector4[BatchLimit];
+        private readonly Vector4[] batchParams = new Vector4[BatchLimit];
+        private readonly Vector4[] batchColor = new Vector4[BatchLimit];
+        private readonly Vector4[] batchBounds = new Vector4[BatchLimit];
+        private readonly Vector4[] batchTip = new Vector4[BatchLimit];
+        private readonly Vector4[] capsuleSegments = new Vector4[BatchLimit];
+        private readonly Vector4[] capsuleParams = new Vector4[BatchLimit];
+        private int batchCount, capsuleCount;
+        private int capsuleMode = -1;
         private readonly Material stamp, writer;
         private readonly bool color;
         private readonly PaintSpriteGeometry spriteData, clipData;
@@ -276,6 +299,16 @@ namespace RiseOn.Paint {
         }
 
         internal void Capsule(Vector2 a, Vector2 b, float r, float hardness, WipeMode mode) {
+            if (Wipe && SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3 &&
+                (capsuleCount == 0 || capsuleMode == (int)mode)) {
+                if (batchCount > 0) FlushDabs();
+                if (capsuleCount >= BatchLimit) FlushCapsules();
+                if (capsuleCount == 0) capsuleMode = (int)mode;
+                capsuleSegments[capsuleCount] = new Vector4(a.x, a.y, b.x, b.y);
+                capsuleParams[capsuleCount++] = new Vector4(r, hardness, 0, 0);
+                return;
+            }
+            FlushCapsules();
             var delta = b - a;
             var length = delta.magnitude;
             var angle = length > 1e-4f ? Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg : 0f;
@@ -287,6 +320,20 @@ namespace RiseOn.Paint {
             props.SetFloat(hardnessId, hardness);
             Target(Texture);
             Draw(stamp, mode is WipeMode.Erase ? 0 : 1, matrix);
+        }
+
+        private void FlushCapsules() {
+            if (capsuleCount == 0) return;
+            props.Clear();
+            props.SetVector(texSizeId, sizeVector);
+            props.SetInt(capsuleCountId, capsuleCount);
+            props.SetInt(capsuleModeId, capsuleMode);
+            props.SetVectorArray(capsuleSegmentsId, capsuleSegments);
+            props.SetVectorArray(capsuleParamsId, capsuleParams);
+            Target(Texture, false);
+            Draw(stamp, capsuleMode == 0 ? 6 : 7, Matrix4x4.identity);
+            capsuleCount = 0;
+            capsuleMode = -1;
         }
 
         internal void FadeWipe(bool visible, float fraction) {
@@ -318,6 +365,34 @@ namespace RiseOn.Paint {
         }
 
         internal void Dab(in PaintDab dab, RectInt bounds) {
+            if (!dab.project && CanBatch(dab)) {
+                if (capsuleCount > 0) FlushCapsules();
+                QueueDab(dab, bounds);
+                return;
+            }
+            FlushDabs();
+            FlushCapsules();
+            DrawDab(dab, bounds);
+        }
+
+        private bool CanBatch(in PaintDab dab) => SystemInfo.graphicsDeviceType != GraphicsDeviceType.OpenGLES3 && !dab.project &&
+            (batchCount == 0 || ReferenceEquals(dab.brush.Stamp, batchStamp));
+
+        private Texture2D batchStamp;
+
+        private void QueueDab(in PaintDab dab, RectInt bounds) {
+            if (batchCount >= BatchLimit) FlushDabs();
+            if (batchCount == 0) batchStamp = dab.brush.Stamp;
+            var i = batchCount++;
+            batchQx[i] = new Vector4(dab.x.x, dab.x.y, -Vector2.Dot(dab.x, dab.uv), 0);
+            batchQy[i] = new Vector4(dab.y.x, dab.y.y, -Vector2.Dot(dab.y, dab.uv), 0);
+            batchParams[i] = new Vector4(dab.brush.Hardness, dab.opacity, (int)dab.brush.Blend, .25f * dab.radius);
+            batchColor[i] = dab.brush.Color;
+            batchBounds[i] = new Vector4(bounds.xMin, bounds.yMin, bounds.xMax, bounds.yMax);
+            batchTip[i] = new Vector4(dab.brush.Stamp != null ? 1 : 0, 0, 0, 0);
+        }
+
+        private void DrawDab(in PaintDab dab, RectInt bounds) {
             var roi = Matrix4x4.TRS(new Vector3(bounds.x * sizeVector.z, bounds.y * sizeVector.w, 0),
                 Quaternion.identity, new Vector3(bounds.width * sizeVector.z, bounds.height * sizeVector.w, 1));
             CopyToScratch(roi);
@@ -352,6 +427,28 @@ namespace RiseOn.Paint {
             meshDirty |= mesh != null;
         }
 
+        private void FlushDabs() {
+            if (batchCount == 0) return;
+            CopyToScratch(Matrix4x4.identity);
+            props.Clear();
+            props.SetTexture(previousId, scratch);
+            props.SetTexture(shapeId, shape);
+            props.SetFloat(modeId, color ? 1 : 0);
+            props.SetTexture(tipId, batchStamp != null ? batchStamp : Texture2D.whiteTexture);
+            props.SetInt(dabCountId, batchCount);
+            props.SetVectorArray(dabQxId, batchQx);
+            props.SetVectorArray(dabQyId, batchQy);
+            props.SetVectorArray(dabParamsId, batchParams);
+            props.SetVectorArray(dabColorId, batchColor);
+            props.SetVectorArray(dabBoundsId, batchBounds);
+            props.SetVectorArray(dabTipId, batchTip);
+            Target(Texture, false);
+            Draw(writer, 8, Matrix4x4.identity);
+            batchCount = 0;
+            batchStamp = null;
+            meshDirty |= mesh != null;
+        }
+
         internal static void Rotate(float degrees, ref Vector3 x, ref Vector3 y) {
             var a = degrees * Mathf.Deg2Rad;
             var c = Mathf.Cos(a);
@@ -367,6 +464,8 @@ namespace RiseOn.Paint {
         }
 
         internal void Execute() {
+            FlushDabs();
+            FlushCapsules();
             if (meshDirty) {
                 CopyToScratch(Matrix4x4.identity);
                 props.Clear();

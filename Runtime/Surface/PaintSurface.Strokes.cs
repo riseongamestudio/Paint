@@ -163,9 +163,12 @@ namespace RiseOn.Paint {
             if (!wipePreset) return PaintStatus.InvalidSetup;
             var status = WriteStatus(true);
             if (!Accepted(status)) return status;
-            var scale = TextureSize.x / SourceSprite.rect.width;
-            var pixel = WipeWorldToPixel(world) * scale;
-            var r = radius * WipePixelsPerWorldUnit * scale;
+            if (wipeMapCacheGeneration != generation) {
+                wipeMapScale = TextureSize.x / SourceSprite.rect.width;
+                wipeMapCacheGeneration = (int)generation;
+            }
+            var pixel = WipeWorldToPixel(world) * wipeMapScale;
+            var r = radius * WipePixelsPerWorldUnit * wipeMapScale;
             if (!PaintMath.Finite(pixel) || !PaintMath.Finite(r) || r <= 0) return PaintStatus.InvalidSetup;
             point = new WipePoint(pixel, r, paintEpoch);
             return status;

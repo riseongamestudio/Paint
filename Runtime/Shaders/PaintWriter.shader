@@ -11,6 +11,8 @@ Shader "Hidden/RiseOn/Paint/Writer"
         float4 _WorldCenter, _WorldNormal, _WorldX, _WorldY;
         float4x4 _PaintObject, _PaintNormal;
         float _UseTip, _Mode, _UseGoal, _Delta, _UvChannel;
+        int _DabCount;
+        float4 _DabQx[32], _DabQy[32], _DabParams[32], _DabColor[32], _DabBounds[32], _DabTip[32];
 
         struct Input
         {
@@ -103,6 +105,37 @@ Shader "Hidden/RiseOn/Paint/Writer"
             float3 uv = float3(i.uv, 1);
             float2 q = float2(dot(uv, _Qx.xyz), dot(uv, _Qy.xyz));
             return BlendPaint(Read(_Previous, i.uv), Coverage(q) * _BrushParams.y);
+        }
+
+        float4 DabBatch(Raster i) : SV_Target
+        {
+            if (Read(_Shape, i.uv).r == 0) discard;
+            float4 d = Read(_Previous, i.uv);
+            float3 uv = float3(i.uv, 1);
+            float2 pixel = i.uv * _PaintSize.xy;
+            [loop] for (int n = 0; n < 32; n++)
+            {
+                if (n >= _DabCount) break;
+                float4 bounds = _DabBounds[n];
+                if (pixel.x < bounds.x || pixel.y < bounds.y || pixel.x >= bounds.z || pixel.y >= bounds.w) continue;
+                float2 q = float2(dot(uv, _DabQx[n].xyz), dot(uv, _DabQy[n].xyz));
+                float t = _DabTip[n].x > .5 ? max(abs(q.x), abs(q.y)) : length(q);
+                float k = saturate((1 - t) / max(1 - _DabParams[n].x, 1e-4));
+                float m = _DabTip[n].x > .5 ? k * tex2D(_Tip, saturate(q * .5 + .5)).a : k;
+                float4 color = _DabColor[n];
+                float4 s = float4(color.rgb * color.a, color.a);
+                float a = m * s.a;
+                if (_Mode < .5) { s = color.rrrr; a = m; }
+                int op = (int)_DabParams[n].z;
+                if (op == 0) d = _Mode < .5 ? lerp(d, s, m * _DabParams[n].y) : (m * _DabParams[n].y) * s + (1 - a * _DabParams[n].y) * d;
+                else if (op == 1) d = saturate(d + m * _DabParams[n].y * s);
+                else if (op == 2) d = _Mode < .5 ? lerp(d, d * s, m * _DabParams[n].y) : float4(lerp(d.rgb, d.rgb * color.rgb, a * _DabParams[n].y), d.a);
+                else if (op == 3) d *= 1 - a * _DabParams[n].y;
+                else if (op == 4) d = max(d, m * _DabParams[n].y * s);
+                else if (op == 5) d = min(d, lerp(1, s, m * _DabParams[n].y));
+                else d = lerp(d, s, m * _DabParams[n].y);
+            }
+            return d;
         }
 
         float4 Project(Raster i) : SV_Target
@@ -280,6 +313,14 @@ Shader "Hidden/RiseOn/Paint/Writer"
             #pragma target 3.5
             #pragma vertex Quad
             #pragma fragment Finish
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex Quad
+            #pragma fragment DabBatch
             ENDCG
         }
         Pass
