@@ -22,9 +22,14 @@ namespace RiseOn.Paint {
             data.ApplyModifiedProperties();
         }
 
+        public static void ConfigureWipe(PaintSurfaceSprite surface, SpriteRenderer target, in WipeSetup setup) => SetWipe(surface, target, null, setup);
+
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
         public static void ConfigureWipe(PaintSurfaceSprite surface, SpriteRenderer target, SpriteMask clip, in WipeSetup setup) {
             SetWipe(surface, target, clip, setup);
         }
+
+#endif
 
         public static void ConfigureWipe(PaintSurfaceImage surface, Image target, Mask clip, in WipeSetup setup) {
             SetWipe(surface, target, clip, setup);
@@ -45,6 +50,7 @@ namespace RiseOn.Paint {
             using var data = new SerializedObject(surface);
             data.FindProperty("target").objectReferenceValue = target;
             data.FindProperty("clip").objectReferenceValue = clip;
+            if (surface is PaintSurfaceSprite) data.FindProperty("clipConfigured").boolValue = clip != null;
             data.FindProperty("wipePreset").boolValue = true;
             var wipe = data.FindProperty("wipe");
             wipe.FindPropertyRelative(nameof(WipeSetup.InitState)).enumValueIndex = (int)setup.InitState;

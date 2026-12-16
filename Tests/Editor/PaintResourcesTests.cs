@@ -14,6 +14,23 @@ namespace RiseOn.Paint.Editor.Tests {
             Assert.That(resources.writer.name, Is.EqualTo("Hidden/RiseOn/Paint/Writer"));
         }
 
+        [TestCase("Hidden/RiseOn/Paint/Tests/SpriteCompatibility")]
+        [TestCase("RiseOn/Paint/Sprite")]
+        public void SpritePassCompilesOnTheActiveGraphicsDevice(string shaderName) {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.Ignore("Requires a graphics device to compile the sprite pass.");
+            var shader = Shader.Find(shaderName);
+            Assert.That(shader, Is.Not.Null, shaderName);
+            var material = new Material(shader);
+            try {
+                UnityEditor.ShaderUtil.CompilePass(material, 0, true);
+                Assert.That(UnityEditor.ShaderUtil.ShaderHasError(shader), Is.False,
+                    string.Join("\n", System.Array.ConvertAll(UnityEditor.ShaderUtil.GetShaderMessages(shader), message => message.message)));
+            } finally {
+                Object.DestroyImmediate(material);
+            }
+        }
+
         [Test]
         public void BrushDefaultsClampAndRejectInvalidInput() {
             var brush = new Brush();

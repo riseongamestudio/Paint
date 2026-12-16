@@ -14,5 +14,12 @@
   "optionalUnityReferences": [
     "TestAssemblies"
   ],
-  "autoReferenced": false
+  "autoReferenced": false,
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.spritemask",
+      "expression": "1.0.0",
+      "define": "RISEON_SPRITEMASK"
+    }
+  ]
 }

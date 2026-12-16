@@ -12,7 +12,9 @@ namespace RiseOn.Paint.Editor.Tests {
             var prefabPath = AssetDatabase.GenerateUniqueAssetPath("Assets/PaintAuthoringProbe.prefab");
             try {
                 var sprite = go.AddComponent<SpriteRenderer>();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                 var clip = go.AddComponent<SpriteMask>();
+#endif
                 var surface = go.AddComponent<PaintSurfaceSprite>();
                 var imageObject = new GameObject("Image", typeof(RectTransform), typeof(Image), typeof(Mask));
                 imageObject.transform.SetParent(go.transform, false);
@@ -26,7 +28,11 @@ namespace RiseOn.Paint.Editor.Tests {
                 setup.MaxMaskSize = 273;
                 setup.InitState = WipeInitState.Hidden;
                 Undo.IncrementCurrentGroup();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                 PaintAuthoring.ConfigureWipe(surface, sprite, clip, setup);
+#else
+                PaintAuthoring.ConfigureWipe(surface, sprite, setup);
+#endif
                 PaintAuthoring.ConfigureWipe(ui, image, imageClip, setup);
                 PaintAuthoring.SetTargets(provider, new IWipeTarget[] { surface, ui });
                 PaintAuthoring.SetProvider(wiper, provider);
@@ -42,12 +48,16 @@ namespace RiseOn.Paint.Editor.Tests {
                 Assert.That(provider.WipeTargets, Has.Count.EqualTo(2));
                 Assert.That(ui.WipeConfigured, Is.True);
 
-                PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
-                var contents = PrefabUtility.LoadPrefabContents(prefabPath);
+                UnityEditor.PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+                var contents = UnityEditor.PrefabUtility.LoadPrefabContents(prefabPath);
                 try {
                     var reload = contents.GetComponent<PaintSurfaceSprite>();
                     var reloadUi = contents.GetComponentInChildren<PaintSurfaceImage>();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                     AssertConfig(reload, contents.GetComponent<SpriteRenderer>(), contents.GetComponent<SpriteMask>());
+#else
+                    AssertConfig(reload, contents.GetComponent<SpriteRenderer>(), null);
+#endif
                     AssertConfig(reloadUi, reloadUi.GetComponent<Image>(), reloadUi.GetComponent<Mask>());
                     var refs = contents.GetComponent<WipeTargetProviderRef>();
                     Assert.That(refs.WipeTargets[0], Is.SameAs(reload));
@@ -57,7 +67,7 @@ namespace RiseOn.Paint.Editor.Tests {
                     using var dragData = new SerializedObject(contents.GetComponent<PaintDrag>());
                     Assert.That(dragData.FindProperty("surface").objectReferenceValue, Is.SameAs(reloadUi));
                 } finally {
-                    PrefabUtility.UnloadPrefabContents(contents);
+                    UnityEditor.PrefabUtility.UnloadPrefabContents(contents);
                 }
             } finally {
                 Object.DestroyImmediate(go);

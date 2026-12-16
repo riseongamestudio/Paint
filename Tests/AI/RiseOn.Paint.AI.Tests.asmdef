@@ -1,0 +1,19 @@
+{
+  "name": "RiseOn.Paint.AI.Tests",
+  "rootNamespace": "RiseOn.Paint.AI.Tests",
+  "references": [
+    "RiseOn.Paint.Editor",
+    "RiseOn.Core.Editor",
+    "RiseOn.Paint"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "defineConstraints": [
+    "ODIN_INSPECTOR"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

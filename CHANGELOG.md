@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-17
+
+### Changed
+
+- Replace Utils and Serializables with Core 7 and Serialization 4. The package ID and the RiseOn.Paint namespace stay the same.
+- Support sprite rendering in URP 17.3 and 17.7. On Unity 6.7, projects that use SpriteMask clipping need the built-in SpriteMask module.
+- Keep serialized mask references when the module is missing. A surface that needs a mask reports Unsupported until clipping is available again.
+
+### Added
+
+- Add an unclipped Wipe overload and setup diagnostics in the RiseOn overview.
+
 ## [1.0.0] - 2026-12-12
 
 - Update the served RiseOn Utils dependency to 6.1.2 for the first public package release.

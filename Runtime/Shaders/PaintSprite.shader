@@ -66,9 +66,14 @@ Shader "RiseOn/Paint/Sprite"
 
             Varyings UnlitVertex(Attributes input)
             {
+                UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_SKINNED_VERTEX_COMPUTE(input);
-                SetUpSpriteInstanceProperties();
-                input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
+                // URP 17.3 uses a setup function, 17.7 exposes read-only sprite properties.
+                #if defined(UNITY_INSTANCING_ENABLED) && !defined(HAVE_VFX_MODIFICATION)
+                    input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteFlip);
+                #else
+                    input.positionOS = UnityFlipSprite(input.positionOS, unity_SpriteProps.xy);
+                #endif
 
                 Varyings o = CommonUnlitVertex(input);
                 o.color = input.color * _Color * unity_SpriteColor;

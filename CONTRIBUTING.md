@@ -1,6 +1,6 @@
 # Contributing to Paint
 
-Authors and reviewers should read the [RiseOn process](https://github.com/riseongamestudio/upm/blob/a7d0a0a8dcaee38136a068e6699a4168cc6dea4c/CONTRIBUTING.md). Tooling and CI use the same pin; the launcher verifies its digest before execution.
+Authors and reviewers should read the [RiseOn process](https://github.com/riseongamestudio/upm/blob/6d334afd277a72a5e6a8afefeaa502de2e718e6f/CONTRIBUTING.md). Tooling and CI use the same pin; the launcher verifies its digest before execution.
 
 ```text
 python tools/riseon.py bootstrap
@@ -8,4 +8,7 @@ python tools/riseon.py check --all --worktree --repository riseongamestudio/Pain
 python tools/riseon.py check --all --ref HEAD --repository riseongamestudio/Paint
 ```
 
-Reviewers run [Tests](Tests/README.md) in a separate project and retain XML, logs and images. Consumer checks install the dry-run tarball in clean projects with and without Odin; comparison projects also install Wipe2D 2.0.2 and Outline.
+Reviewers run [Tests](Tests/README.md) in a separate project and retain XML, logs and images. Consumer checks install the dry-run tarball in clean projects with and without Odin; legacy comparison projects may use an already archived Wipe2D 2.x fixture. Wipe2D is retired and is not a dependency or a new installation requirement. Current Paint tests run without it.
+
+
+Reconciliation and migration: see [MIGRATION](MIGRATION.md). Keep existing owner .meta GUIDs. Do not copy regenerated Sandbox GUIDs or overwrite uncommitted Settings controls. The 2.0.0 manifest is a migration candidate; release metadata does not prove publication.

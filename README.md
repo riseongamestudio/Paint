@@ -8,8 +8,10 @@ Unity developers use `com.riseon.paint` to paint colors or masks and to erase or
 - [Installation](#installation)
 - [Components](#components)
 - [Quick start](#quick-start)
+  - [Progress and recovery](#progress-and-recovery)
+  - [Using the Wipe preset from Wipe2D](#using-the-wipe-preset-from-wipe2d)
 - [Requirements](#requirements)
-- [Changelog](#changelog)
+- [Change log](#change-log)
 - [License](#license)
 
 ## Overview
@@ -31,11 +33,13 @@ Registry dependency:
 
 <!-- riseon:self-install -->
 ```json
-{"com.riseon.paint": "1.0.0"}
+{"com.riseon.paint": "2.0.0"}
 ```
 <!-- /riseon:self-install -->
 
-For direct Git installation, use `https://github.com/riseongamestudio/Paint.git`. Internal clones use `git@github-riseon:riseongamestudio/Paint.git`. For local source installation, place the checkout in `LocalPackages/Paint` at the project root and use the `file:` path above.
+For direct Git installation, use `https://github.com/riseongamestudio/Paint.git`. For local source installation, place the checkout in `LocalPackages/Paint` at the project root and use the `file:` path above.
+
+For existing projects, see [Upgrading from Paint 1 or Wipe2D](MIGRATION.md).
 
 ## Components
 
@@ -77,15 +81,17 @@ Strokes faster than the per-frame budget queue up and finish late, in order.
 
 ## Requirements
 
-- Unity 6000.3.
+- Unity 6000.3 or newer. Unity 6000.3 has no separate Sprite Mask package.
+- On Unity 6000.7 or newer, install the built-in `com.unity.modules.spritemask` 1.0.0 to use SpriteMask clipping. The Core package installer adds this requirement for Paint, including transitive installs. Direct UPM/Git installs must add it to their project manifest when they need SpriteMask.
+- Without that module on Unity 6000.7, sprite painting and unclipped Wipe, uGUI Mask and mesh painting remain available. The typed SpriteMask overloads are available when the module is installed. The serialized `clip` reference is retained while it is absent; an authored clip or non-None SpriteRenderer mask interaction returns `Unsupported` with an install diagnostic instead of painting without its mask.
 - The declared Tilemap module preserves native SpriteMask in Unity 6000.3 IL2CPP players with Strip Engine Code enabled ([UUM-138419](https://issuetracker.unity3d.com/issues/19213)). No Tilemap scene object or stripping change is required.
 - Use Universal Renderer to display meshes. Canvas and SpriteRenderer also work on Renderer2D. The GPU needs renderable, sampleable, filterable UNorm formats; progress and checkpoints use Async GPU Readback.
 - Meshes need Read/Write. Source sprites use normal texture imports. uGUI atlas sprites must not be rotated.
 
 | System | Version | Installation | Purpose |
 | --- | --- | --- | --- |
-| `com.riseon.utils` | 6.1.2 | RiseOn scoped registry | Setup Editor and Project Settings UI |
-| `com.riseon.serializables` | 3.0.1 | RiseOn scoped registry | Scene/prefab provider, wiper and target references |
+| `com.riseon.core` | 7.0.0 | RiseOn scoped registry | Setup Editor and Project Settings UI |
+| `com.riseon.serialization` | 4.0.0 | RiseOn scoped registry | Scene/prefab provider, wiper and target references |
 | `com.unity.render-pipelines.universal` | 17.3.0 | Unity Registry | URP sprite, UI and mesh rendering |
 | `com.unity.ugui` | 2.0.0 | Unity Package Manager | Image, Mask and EventSystem |
 | `com.unity.modules.ui` | 1.0.0 | Unity built-in | Canvas display API |
@@ -94,20 +100,10 @@ Strokes faster than the per-frame budget queue up and finish late, in order.
 | `com.unity.modules.tilemap` | 1.0.0 | Unity built-in | Native SpriteMask retention with Unity 6000.3 IL2CPP stripping |
 | Odin Inspector | 3.x, define `ODIN_INSPECTOR` | Sirenix or Unity Asset Store import | Pack inspectors and assemblies |
 
-## Changelog
+## Change log
 
 See [CHANGELOG](CHANGELOG.md). Reviewers should read [Tests](Tests/README.md) and [CONTRIBUTING](https://github.com/riseongamestudio/Paint/blob/main/CONTRIBUTING.md).
 
 ## License
 
 [MIT](LICENSE.md).
-
-<!-- Compatibility aliases retained for the approved public tooling pin. -->
-## Mục lục
-## Yêu cầu
-## Cài đặt
-## Tổng quan
-## Hướng dẫn nhanh
-## Thành phần
-## Lịch sử thay đổi
-## Giấy phép

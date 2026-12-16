@@ -1,9 +1,9 @@
-﻿#if PAINT_SUPPORT_IMAGECONVERSION
+﻿#if PAINT_SUPPORT_IMAGECONVERSION && (!UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK)
 using System;
 using System.Collections;
 using System.IO;
 using NUnit.Framework;
-using RiseOn.Serializables;
+using RiseOn.Serialization;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
