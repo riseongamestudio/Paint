@@ -3,7 +3,8 @@
   "version": "2.0.1",
   "displayName": "RiseOn Paint",
   "description": "Runtime painting on sprites, UI images and static meshes, with a Wipe preset.",
-  "unity": "6000.7",`r`n  "unityRelease": "0f1",
+  "unity": "6000.7",
+  "unityRelease": "0f1",
   "documentationUrl": "https://github.com/riseongamestudio/Paint/blob/v2.0.1/README.md",
   "author": {
     "name": "RiseOn"
