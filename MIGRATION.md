@@ -3,7 +3,7 @@
 ## From Paint 1
 
 1. Update `com.riseon.paint` to `2.0.0`. Package Manager resolves `com.riseon.core` 7.0.0 and `com.riseon.serialization` 4.0.0.
-2. In assemblies that used the old dependencies directly, change references and corresponding using directives from `RiseOn.Utils` to `RiseOn.Core` and from `RiseOn.Serializables` to `RiseOn.Serialization`. For editor code, use `RiseOn.Core.Editor` where applicable.
+2. In assemblies that used the old dependencies directly, change references and corresponding using directives from `RiseOn.Core` to `RiseOn.Core` and from `RiseOn.Serialization` to `RiseOn.Serialization`. For editor code, use `RiseOn.Core.Editor` where applicable.
 3. Keep existing Paint assets and their metadata. The package ID, `RiseOn.Paint` namespace and existing component GUIDs are unchanged. Verify target renderers, mask links and sorting on your prefabs.
 
 ## Sprite masks on Unity 6.7
