@@ -1,24 +1,33 @@
 """Fetch and verify the pinned RiseOn bundle before delegating to its CLI."""
+import sys
+
+sys.dont_write_bytecode = True
+
 import argparse
 from contextlib import ExitStack
 import hashlib
 import importlib.metadata
+import importlib.util
 import io
 import json
 import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
-import sys
 import tarfile
 import tempfile
 import urllib.request
 
 
 def bundle_files(root):
-    return (sorted((root / "tools/riseon").glob("*.py")) +
-            sorted((root / "sandbox").rglob("*.cs")) +
-            sorted((p for p in (root / "tools/analyzers").rglob("*") if p.is_file()), key=lambda p: p.as_posix()) +
+    def canonical(path):
+        return path.relative_to(root).as_posix()
+    return (sorted((root / "tools/riseon").glob("*.py"), key=canonical) +
+            sorted((root / "sandbox").rglob("*.cs"), key=canonical) +
+            sorted((p for p in (root / "tools/analyzers").rglob("*") if p.is_file()), key=canonical) +
+            [root / "tools/rename" / name for name in ("artifacts.py", "build_generators.py", "mapping.json", "rename.py")] +
+            [root / "tools/hiddendesk" / name for name in ("UnityLifetime.cs", "hiddendesk.cs", "hiddendesk.ps1")] +
+            [root / "tools/unity.py"] +
             [root / "tools/riseon.py"] +
             [root / "sandbox/sandbox.json", root / "tools/riseon/requirements.txt", root / "pack_release.py"])
 
@@ -52,6 +61,8 @@ def download(cache, pin):
                 relative = "/".join(parts[1:])
                 selected = (re.fullmatch(r"tools/riseon/[A-Za-z_][A-Za-z_0-9]*\.py", relative) or
                             relative.startswith("tools/analyzers/") or relative == "tools/riseon.py" or
+                            relative in ("tools/rename/artifacts.py", "tools/rename/build_generators.py", "tools/rename/mapping.json", "tools/rename/rename.py") or
+                            relative in ("tools/unity.py", "tools/hiddendesk/UnityLifetime.cs", "tools/hiddendesk/hiddendesk.cs", "tools/hiddendesk/hiddendesk.ps1") or
                             (relative.startswith("sandbox/") and relative.endswith(".cs")) or
                             relative in ("sandbox/sandbox.json", "tools/riseon/requirements.txt", "pack_release.py"))
                 if not selected:
@@ -96,9 +107,6 @@ def delegate(argv, resources):
     tooling = options.tooling_root
     if tooling is not None:
         tooling = tooling.resolve()
-        actual = subprocess.check_output(["git", "-C", str(tooling), "rev-parse", "HEAD"], timeout=30).decode().strip()
-        if actual != pin["commit"]:
-            raise ValueError("Local tooling HEAD differs from pinned commit")
     else:
         tooling = root / ".riseon-cache" / pin["commit"]
         if not tooling.exists():
@@ -106,11 +114,23 @@ def delegate(argv, resources):
                 tooling = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="riseon-readonly-tooling-"))) / "bundle"
             download(tooling, pin)
     verify(tooling, pin)
+    if options.tooling_root is not None:
+        # Load the shared Git runner only from the verified bundle.
+        spec = importlib.util.spec_from_file_location("riseon_verified_git", tooling / "tools/riseon/git_process.py")
+        git_process = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(git_process)
+        actual = git_process.run_git("rev-parse", "HEAD", root=tooling, check=True,
+                                     capture_output=True, timeout=30).stdout.decode("utf-8").strip()
+        if actual != pin["commit"]:
+            raise ValueError("Local tooling HEAD differs from pinned commit")
     if arguments == ["bootstrap"]:
         print(json.dumps({"root": str(tooling), "commit": pin["commit"],
                           "requirements": str(tooling / "tools/riseon/requirements.txt")}))
         return 0
-    for package, version in (("markdown-it-py", "4.3.0"), ("github-slugger", "0.0.3"), ("mdurl", "0.1.2"), ("PyYAML", "6.0.2")):
+    for line in (tooling / "tools/riseon/requirements.txt").read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        package, version = line.strip().split("==", 1)
         try:
             installed = importlib.metadata.version(package)
         except importlib.metadata.PackageNotFoundError:

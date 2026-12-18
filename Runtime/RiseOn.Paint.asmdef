@@ -9,5 +9,12 @@
   "includePlatforms": [],
   "defineConstraints": [
     "ODIN_INSPECTOR"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.modules.spritemask",
+      "expression": "1.0.0",
+      "define": "RISEON_SPRITEMASK"
+    }
   ]
 }

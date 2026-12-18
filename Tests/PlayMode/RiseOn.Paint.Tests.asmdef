@@ -19,6 +19,11 @@
       "name": "com.unity.modules.imageconversion",
       "expression": "1.0.0",
       "define": "PAINT_SUPPORT_IMAGECONVERSION"
+    },
+    {
+      "name": "com.unity.modules.spritemask",
+      "expression": "1.0.0",
+      "define": "RISEON_SPRITEMASK"
     }
   ]
 }

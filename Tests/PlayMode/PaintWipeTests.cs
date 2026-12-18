@@ -21,19 +21,22 @@ namespace RiseOn.Paint.Tests {
         [UnityTest]
         public IEnumerator ImageMatchesLegacyHidden() => Golden(true, true);
 
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
         [UnityTest]
         public IEnumerator SpriteMatchesLegacyWithOutsideMaskAndFlip() => Golden(false, false, true);
+#endif
 
         private static IEnumerator Golden(bool image, bool hidden, bool clipped = false) {
             Assert.That(SystemInfo.supportsAsyncGPUReadback, Is.True);
-            var type = Type.GetType("RiseOn.Paint.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Paint");
-            if (type == null) Assert.Ignore("Archived Paint reference fixture is absent; retired-package comparison skipped.");
+            var type = Type.GetType("RiseOn.Wipe2D.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Wipe2D");
+            if (type == null) Assert.Ignore("Archived Wipe2D reference fixture is absent; retired-package comparison skipped.");
             var source = Texture();
             var sprite = Sprite.Create(source, new Rect(0, 0, source.width, source.height),
                 new Vector2(.5f, .5f), 10, 0, SpriteMeshType.FullRect);
             var now = Target(image, sprite);
             var old = Target(image, sprite);
             GameObject clipObject = null;
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
             SpriteMask clip = null;
             if (clipped) {
                 clipObject = new GameObject("Wipe golden clip");
@@ -52,6 +55,8 @@ namespace RiseOn.Paint.Tests {
                 }
             }
 
+#endif
+
             var setup = WipeSetup.Default;
             setup.InitState = hidden ? WipeInitState.Hidden : WipeInitState.Visible;
             setup.MaxMaskSize = 27;
@@ -61,7 +66,9 @@ namespace RiseOn.Paint.Tests {
             Set(legacy, "stampShader", Shader.Find("Hidden/RiseOn/Paint/Stamp"));
             Set(legacy, "targetShader", Shader.Find("RiseOn/Paint/" + (image ? "Image" : "Sprite")));
             Set(legacy, "maxMaskSize", 27);
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
             if (clip != null) Set(legacy, "mask", clip);
+#endif
             Set(legacy, "progressThreshold", 1f);
             var initType = legacy.GetType().Assembly.GetType("RiseOn.Paint.WipeInitState");
             Set(legacy, "initState", Enum.ToObject(initType, hidden ? 1 : 0));
@@ -69,7 +76,11 @@ namespace RiseOn.Paint.Tests {
             var surface = image ? (PaintSurface)now.AddComponent<PaintSurfaceImage>() : now.AddComponent<PaintSurfaceSprite>();
             var wipe = (IWipeTarget)surface;
             if (image) ((PaintSurfaceImage)surface).ConfigureWipe(setup);
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
             else ((PaintSurfaceSprite)surface).ConfigureWipe(setup, clip);
+#else
+            else ((PaintSurfaceSprite)surface).ConfigureWipe(setup);
+#endif
             try {
                 old.SetActive(true);
                 now.SetActive(true);

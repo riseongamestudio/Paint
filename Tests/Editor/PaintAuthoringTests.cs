@@ -12,7 +12,9 @@ namespace RiseOn.Paint.Editor.Tests {
             var prefabPath = AssetDatabase.GenerateUniqueAssetPath("Assets/PaintAuthoringProbe.prefab");
             try {
                 var sprite = go.AddComponent<SpriteRenderer>();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                 var clip = go.AddComponent<SpriteMask>();
+#endif
                 var surface = go.AddComponent<PaintSurfaceSprite>();
                 var imageObject = new GameObject("Image", typeof(RectTransform), typeof(Image), typeof(Mask));
                 imageObject.transform.SetParent(go.transform, false);
@@ -26,7 +28,11 @@ namespace RiseOn.Paint.Editor.Tests {
                 setup.MaxMaskSize = 273;
                 setup.InitState = WipeInitState.Hidden;
                 Undo.IncrementCurrentGroup();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                 PaintAuthoring.ConfigureWipe(surface, sprite, clip, setup);
+#else
+                PaintAuthoring.ConfigureWipe(surface, sprite, setup);
+#endif
                 PaintAuthoring.ConfigureWipe(ui, image, imageClip, setup);
                 PaintAuthoring.SetTargets(provider, new IWipeTarget[] { surface, ui });
                 PaintAuthoring.SetProvider(wiper, provider);
@@ -47,7 +53,11 @@ namespace RiseOn.Paint.Editor.Tests {
                 try {
                     var reload = contents.GetComponent<PaintSurfaceSprite>();
                     var reloadUi = contents.GetComponentInChildren<PaintSurfaceImage>();
+#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
                     AssertConfig(reload, contents.GetComponent<SpriteRenderer>(), contents.GetComponent<SpriteMask>());
+#else
+                    AssertConfig(reload, contents.GetComponent<SpriteRenderer>(), null);
+#endif
                     AssertConfig(reloadUi, reloadUi.GetComponent<Image>(), reloadUi.GetComponent<Mask>());
                     var refs = contents.GetComponent<WipeTargetProviderRef>();
                     Assert.That(refs.WipeTargets[0], Is.SameAs(reload));

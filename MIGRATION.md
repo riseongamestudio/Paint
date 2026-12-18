@@ -1,13 +1,21 @@
-# Paint 2.0.0 migration candidate
+# Upgrading to Paint 2
 
-Package identity and namespace remain `com.riseon.paint` and `RiseOn.Paint`. This is an unreleased candidate reconciled from the live Sandbox and locally available release `v1.0.0` (`a720b68633491a0a957db5de4a4e7a18a605f287`). No remote state or publication was checked or changed.
+## From Paint 1
 
-Use `com.riseon.core` 7.0.0 instead of `com.riseon.core`; update assembly references and `using RiseOn.Core` / `RiseOn.Core.Editor`. Paint also uses `com.riseon.serialization` 4.0.0 / `RiseOn.Serialization` instead of Serialization. Dependency versions mirror Sandbox, so the integrating manager must verify that those candidate packages are available together. No aliases or automatic serialized-data migration are introduced.
+1. Update `com.riseon.paint` to `2.0.0`. Package Manager resolves `com.riseon.core` 7.0.0 and `com.riseon.serialization` 4.0.0.
+2. In assemblies that used the old dependencies directly, change references and corresponding using directives from `RiseOn.Utils` to `RiseOn.Core` and from `RiseOn.Serializables` to `RiseOn.Serialization`. For editor code, use `RiseOn.Core.Editor` where applicable.
+3. Keep existing Paint assets and their metadata. The package ID, `RiseOn.Paint` namespace and existing component GUIDs are unchanged. Verify target renderers, mask links and sorting on your prefabs.
 
-Keep the original owner `.meta` files and GUIDs. Existing Sandbox and owner GUIDs were checked and match; byte-only metadata differences are left alone. Resource asset references in this candidate resolve to original owner shader/script GUIDs. Existing Project Settings assets and resource paths retain their names. Record dirty owner bytes and index hashes before applying any afterimage; stop on a before-hash mismatch. Outline's uncommitted owner controls, folding, editor lifetimes and Undo behavior are preserved while its diagnostic identities migrate to Core.
+## Sprite masks on Unity 6.7
 
-Unity 6000.3 / URP 17.3 and Unity 6000.7 / URP 17.7 remain distinct paths. Paint's sprite vertex pass sets up the instance ID and directly reads `unity_SpriteFlip` for instanced, non-VFX draws, falling back to `unity_SpriteProps.xy` otherwise; it does not call the removed `SetUpSpriteInstanceProperties`. Keep tint, skinned sprites and DEBUG_DISPLAY behavior. The minimal `Tests/Editor/PaintSpriteRepro.shader` isolates that compatibility path. Keep the Tilemap module dependency: it preserves native SpriteMask with IL2CPP Strip Engine Code on affected 6000.3 releases. Paint's clip logic retains active/custom sorting ranges, renderer-backed masks and flips. Outline uses EntityId on 6000.7 and GetInstanceID on earlier Unity, including full owner identity strings; do not replace identity with a collision-prone hash.
+For direct Package Manager or Git installations that use SpriteMask clipping, include `com.unity.modules.spritemask` 1.0.0 in the project. Unity 6.3 supplies the API directly. Keep the Tilemap dependency for native SpriteMask retention in Unity 6.3 IL2CPP players with Strip Engine Code enabled.
 
-Paint and Outline are retired sources, not migration targets. Recreate Paint surfaces with PaintSurfaceSprite/PaintSurfaceImage and Wiper/target providers, reassign references and test progress thresholds, reset and recovery. Recreate Outline components with Outline equivalents and manually review captures, masks, sorting, C1/C2 and depth. There are no MovedFrom aliases or automatic game/prefab rewrites. Optional historical comparison tests retain old reflection strings or guarded assembly references solely to compare archived fixtures; production dependencies do not include retired packages.
+Use `surface.ConfigureWipe(WipeSetup.Default)` for an unclipped sprite. With SpriteMask available, pass the mask as the second argument for clipping. If the module is absent, a surface configured for clipping returns `PaintStatus.Unsupported`. Reinstall the module to use the saved reference again. Unclipped surfaces and uGUI masks remain available.
 
-Outline includes the locally tagged 1.0.1-1.0.3 rendering/cache/scissor and exact coverage fixes before migration. Do not replace them with the older main checkout. Current packet compilation/source receipts establish source-level checks only. No Unity process, GPU rendering, shader compiler, native player, device or store run is performed in this packet. Run the existing package graphics and recovery suites in an authorized disposable Unity project before claiming rendering/player acceptance.
+## From Wipe2D
+
+Replace each old surface with `PaintSurfaceSprite` or `PaintSurfaceImage`, enable the Wipe preset and assign its renderer or image. Reconnect the Wiper and target provider. The old component references are not converted automatically.
+
+Before enabling input, wait for `IWipeTarget.Status` to reach `PaintStatus.Ready` and check `HasProgress`. Check the initial state, partial stroke, completion callback and reset on a representative level. Include flipped sprites and clipped regions in this check.
+
+See [Using the Wipe preset](README.md#using-the-wipe-preset-from-wipe2d) for the setup sequence.
