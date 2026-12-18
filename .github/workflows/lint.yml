@@ -7,6 +7,6 @@ permissions:
   contents: read
 jobs:
   lint:
-    uses: $18e3df5b
+    uses: $18e3df5baa1fd5fc574428ec29bddf2eea64223b1
     with:
-      $18e3df5b
+      $18e3df5baa1fd5fc574428ec29bddf2eea64223b1
