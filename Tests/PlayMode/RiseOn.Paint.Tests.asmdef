@@ -4,7 +4,7 @@
   "references": [
     "RiseOn.Paint",
     "UnityEngine.UI",
-    "RiseOn.Serializables"
+    "RiseOn.Serialization"
   ],
   "includePlatforms": [],
   "defineConstraints": [

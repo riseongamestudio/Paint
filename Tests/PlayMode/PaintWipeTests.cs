@@ -26,8 +26,8 @@ namespace RiseOn.Paint.Tests {
 
         private static IEnumerator Golden(bool image, bool hidden, bool clipped = false) {
             Assert.That(SystemInfo.supportsAsyncGPUReadback, Is.True);
-            var type = Type.GetType("RiseOn.Wipe2D.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Wipe2D");
-            if (type == null) Assert.Ignore("Install Wipe2D 2.0.2 to run the legacy comparison.");
+            var type = Type.GetType("RiseOn.Paint.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Paint");
+            if (type == null) Assert.Ignore("Archived Paint reference fixture is absent; retired-package comparison skipped.");
             var source = Texture();
             var sprite = Sprite.Create(source, new Rect(0, 0, source.width, source.height),
                 new Vector2(.5f, .5f), 10, 0, SpriteMeshType.FullRect);
@@ -58,14 +58,14 @@ namespace RiseOn.Paint.Tests {
             setup.ProgressThreshold = 1;
             var legacy = old.AddComponent(type);
             Set(legacy, "target", image ? (Component)old.GetComponent<Image>() : old.GetComponent<SpriteRenderer>());
-            Set(legacy, "stampShader", Shader.Find("Hidden/RiseOn/Wipe2D/Stamp"));
-            Set(legacy, "targetShader", Shader.Find("RiseOn/Wipe2D/" + (image ? "Image" : "Sprite")));
+            Set(legacy, "stampShader", Shader.Find("Hidden/RiseOn/Paint/Stamp"));
+            Set(legacy, "targetShader", Shader.Find("RiseOn/Paint/" + (image ? "Image" : "Sprite")));
             Set(legacy, "maxMaskSize", 27);
             if (clip != null) Set(legacy, "mask", clip);
             Set(legacy, "progressThreshold", 1f);
-            var initType = legacy.GetType().Assembly.GetType("RiseOn.Wipe2D.WipeInitState");
+            var initType = legacy.GetType().Assembly.GetType("RiseOn.Paint.WipeInitState");
             Set(legacy, "initState", Enum.ToObject(initType, hidden ? 1 : 0));
-            var modeType = legacy.GetType().Assembly.GetType("RiseOn.Wipe2D.WipeMode");
+            var modeType = legacy.GetType().Assembly.GetType("RiseOn.Paint.WipeMode");
             var surface = image ? (PaintSurface)now.AddComponent<PaintSurfaceImage>() : now.AddComponent<PaintSurfaceSprite>();
             var wipe = (IWipeTarget)surface;
             if (image) ((PaintSurfaceImage)surface).ConfigureWipe(setup);

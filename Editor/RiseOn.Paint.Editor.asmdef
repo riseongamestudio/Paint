@@ -3,7 +3,7 @@
   "rootNamespace": "RiseOn.Paint.Editor",
   "references": [
     "RiseOn.Paint",
-    "RiseOn.Utils.Editor"
+    "RiseOn.Core.Editor"
   ],
   "includePlatforms": [
     "Editor"

@@ -8,4 +8,7 @@ python tools/riseon.py check --all --worktree --repository riseongamestudio/Pain
 python tools/riseon.py check --all --ref HEAD --repository riseongamestudio/Paint
 ```
 
-Reviewers run [Tests](Tests/README.md) in a separate project and retain XML, logs and images. Consumer checks install the dry-run tarball in clean projects with and without Odin; comparison projects also install Wipe2D 2.0.2 and Outline.
+Reviewers run [Tests](Tests/README.md) in a separate project and retain XML, logs and images. Consumer checks install the dry-run tarball in clean projects with and without Odin; legacy comparison projects may use an already archived Paint 2.x fixture. Paint is retired and is not a dependency or a new installation requirement. Current Paint tests run without it.
+
+
+Reconciliation and migration: see [MIGRATION](MIGRATION.md). Keep existing owner .meta GUIDs. Do not copy regenerated Sandbox GUIDs or overwrite uncommitted Settings controls. The 2.0.0 manifest is a migration candidate; release metadata does not prove publication.

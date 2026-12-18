@@ -1,5 +1,5 @@
 ﻿using System.Collections.Generic;
-using RiseOn.Utils.Editor;
+using RiseOn.Core.Editor;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -42,12 +42,15 @@ namespace RiseOn.Paint.Editor {
                 DrawLimits();
         }
 
-        private static void DrawIssues(PaintResources resources) {
+        private static void DrawIssues(PaintResources resources) => SettingsIssue.Draw(Issues(resources));
+
+        internal static IEnumerable<SettingsIssue> Issues(PaintResources resources) {
             if (resources == null) {
-                SettingsIssue.Draw(new[] { new SettingsIssue(BuildTarget.NoTarget, false,
+                yield return new SettingsIssue(BuildTarget.NoTarget, false,
                     "DefaultResources is missing. Check or reinstall Paint in Package Manager.",
-                    "Open Package Manager", OpenPackage) });
-                return;
+                    "Open Package Manager", OpenPackage).WithIdentity("resources-missing", "resources",
+                        "DefaultResources is missing. Check or reinstall Paint in Package Manager.");
+                yield break;
             }
             var missing = new List<string>();
             AddIssue(resources.wipe, "Wipe stamp");
@@ -55,12 +58,12 @@ namespace RiseOn.Paint.Editor {
             AddIssue(resources.sprite, "Sprite display");
             AddIssue(resources.image, "Image display");
             AddIssue(resources.mesh, "Mesh display");
-            if (missing.Count == 0) return;
+            if (missing.Count == 0) yield break;
             var issue = "Missing or unsupported shaders: " + string.Join(", ", missing) + ".";
             var editable = AssetDatabase.IsOpenForEdit(resources);
-            SettingsIssue.Draw(new[] { new SettingsIssue(BuildTarget.NoTarget, false, issue,
+            yield return new SettingsIssue(BuildTarget.NoTarget, false, issue,
                 editable ? "Inspect resources" : "Open Package Manager",
-                editable ? () => { Selection.activeObject = resources; EditorGUIUtility.PingObject(resources); } : OpenPackage) });
+                editable ? () => { Selection.activeObject = resources; EditorGUIUtility.PingObject(resources); } : OpenPackage).WithIdentity("shaders-unavailable", "resources", issue);
 
             void AddIssue(Shader shader, string label) {
                 if (shader == null || !shader.isSupported) missing.Add(label);

@@ -1,6 +1,6 @@
 ﻿using System.Collections.Generic;
-using RiseOn.Serializables;
-using RiseOn.Utils;
+using RiseOn.Serialization;
+using RiseOn.Core;
 using Sirenix.OdinInspector;
 using UnityEngine;
 

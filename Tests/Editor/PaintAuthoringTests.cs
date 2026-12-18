@@ -42,8 +42,8 @@ namespace RiseOn.Paint.Editor.Tests {
                 Assert.That(provider.WipeTargets, Has.Count.EqualTo(2));
                 Assert.That(ui.WipeConfigured, Is.True);
 
-                PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
-                var contents = PrefabUtility.LoadPrefabContents(prefabPath);
+                UnityEditor.PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+                var contents = UnityEditor.PrefabUtility.LoadPrefabContents(prefabPath);
                 try {
                     var reload = contents.GetComponent<PaintSurfaceSprite>();
                     var reloadUi = contents.GetComponentInChildren<PaintSurfaceImage>();
@@ -57,7 +57,7 @@ namespace RiseOn.Paint.Editor.Tests {
                     using var dragData = new SerializedObject(contents.GetComponent<PaintDrag>());
                     Assert.That(dragData.FindProperty("surface").objectReferenceValue, Is.SameAs(reloadUi));
                 } finally {
-                    PrefabUtility.UnloadPrefabContents(contents);
+                    UnityEditor.PrefabUtility.UnloadPrefabContents(contents);
                 }
             } finally {
                 Object.DestroyImmediate(go);
