@@ -8,8 +8,8 @@
   ],
   "includePlatforms": [],
   "defineConstraints": [
-    "ODIN_INSPECTOR_4"
-  ],
+  "ODIN_INSPECTOR_4_1"
+],
   "versionDefines": [
     {
       "name": "com.unity.modules.spritemask",

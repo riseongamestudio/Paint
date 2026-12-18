@@ -98,7 +98,7 @@ Strokes faster than the per-frame budget queue up and finish late, in order.
 | `com.unity.modules.physics` | 1.0.0 | Unity built-in | Mesh raycasts, colliders and occluders |
 | `com.unity.modules.physics2d` | 1.0.0 | Unity built-in | Sprite pointer raycasts through Collider2D |
 | `com.unity.modules.tilemap` | 1.0.0 | Unity built-in | Native SpriteMask retention with Unity 6000.3 IL2CPP stripping |
-| Odin Inspector | 3.x, define `ODIN_INSPECTOR_4` | Sirenix or Unity Asset Store import | Pack inspectors and assemblies |
+| Odin Inspector | 3.x, define `ODIN_INSPECTOR_4_1` | Sirenix or Unity Asset Store import | Pack inspectors and assemblies |
 
 ## Change log
 
