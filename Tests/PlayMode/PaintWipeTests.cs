@@ -1,6 +1,5 @@
-﻿using System;
+using System;
 using System.Collections;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -9,110 +8,6 @@ using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint.Tests {
     public sealed class PaintWipeTests {
-        [UnityTest]
-        public IEnumerator SpriteMatchesLegacyVisible() => Golden(false, false);
-
-        [UnityTest]
-        public IEnumerator SpriteMatchesLegacyHidden() => Golden(false, true);
-
-        [UnityTest]
-        public IEnumerator ImageMatchesLegacyVisible() => Golden(true, false);
-
-        [UnityTest]
-        public IEnumerator ImageMatchesLegacyHidden() => Golden(true, true);
-
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
-        [UnityTest]
-        public IEnumerator SpriteMatchesLegacyWithOutsideMaskAndFlip() => Golden(false, false, true);
-#endif
-
-        private static IEnumerator Golden(bool image, bool hidden, bool clipped = false) {
-            Assert.That(SystemInfo.supportsAsyncGPUReadback, Is.True);
-            var type = Type.GetType("RiseOn.Wipe2D.WipeTarget" + (image ? "Image" : "Sprite") + ", RiseOn.Wipe2D");
-            if (type == null) Assert.Ignore("Archived Wipe2D reference fixture is absent; retired-package comparison skipped.");
-            var source = Texture();
-            var sprite = Sprite.Create(source, new Rect(0, 0, source.width, source.height),
-                new Vector2(.5f, .5f), 10, 0, SpriteMeshType.FullRect);
-            var now = Target(image, sprite);
-            var old = Target(image, sprite);
-            GameObject clipObject = null;
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
-            SpriteMask clip = null;
-            if (clipped) {
-                clipObject = new GameObject("Wipe golden clip");
-                clip = clipObject.AddComponent<SpriteMask>();
-                clip.sprite = sprite;
-                clip.alphaCutoff = .5f;
-                clip.isCustomRangeActive = true;
-                clip.frontSortingOrder = 3;
-                clip.backSortingOrder = -3;
-                clipObject.transform.position = new Vector3(.37f, .42f, 0);
-                clipObject.transform.localScale = Vector3.one * .85f;
-                foreach (var go in new[] { now, old }) {
-                    var renderer = go.GetComponent<SpriteRenderer>();
-                    renderer.flipX = true;
-                    renderer.maskInteraction = SpriteMaskInteraction.VisibleOutsideMask;
-                }
-            }
-
-#endif
-
-            var setup = WipeSetup.Default;
-            setup.InitState = hidden ? WipeInitState.Hidden : WipeInitState.Visible;
-            setup.MaxMaskSize = 27;
-            setup.ProgressThreshold = 1;
-            var legacy = old.AddComponent(type);
-            Set(legacy, "target", image ? (Component)old.GetComponent<Image>() : old.GetComponent<SpriteRenderer>());
-            Set(legacy, "stampShader", Shader.Find("Hidden/RiseOn/Paint/Stamp"));
-            Set(legacy, "targetShader", Shader.Find("RiseOn/Paint/" + (image ? "Image" : "Sprite")));
-            Set(legacy, "maxMaskSize", 27);
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
-            if (clip != null) Set(legacy, "mask", clip);
-#endif
-            Set(legacy, "progressThreshold", 1f);
-            var initType = legacy.GetType().Assembly.GetType("RiseOn.Paint.WipeInitState");
-            Set(legacy, "initState", Enum.ToObject(initType, hidden ? 1 : 0));
-            var modeType = legacy.GetType().Assembly.GetType("RiseOn.Paint.WipeMode");
-            var surface = image ? (PaintSurface)now.AddComponent<PaintSurfaceImage>() : now.AddComponent<PaintSurfaceSprite>();
-            var wipe = (IWipeTarget)surface;
-            if (image) ((PaintSurfaceImage)surface).ConfigureWipe(setup);
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
-            else ((PaintSurfaceSprite)surface).ConfigureWipe(setup, clip);
-#else
-            else ((PaintSurfaceSprite)surface).ConfigureWipe(setup);
-#endif
-            try {
-                old.SetActive(true);
-                now.SetActive(true);
-                yield return null;
-                var oldMaterial = image ? old.GetComponent<Image>().material : old.GetComponent<SpriteRenderer>().sharedMaterial;
-                var oldTexture = (RenderTexture)oldMaterial.GetTexture("_MaskTex");
-                Assert.That(surface.Texture, Is.Not.Null, surface.Status.ToString());
-                Equal(oldTexture, (RenderTexture)surface.Texture, "seed");
-
-                yield return WaitReady(wipe);
-                var method = type.GetMethod("Stroke");
-                for (var i = 0; i < 7; i++) {
-                    var a = new Vector2(i * .29f - .83f, i * -.18f + .43f);
-                    var b = i % 3 == 0 ? a : new Vector2(-a.y, a.x);
-                    var mode = (i % 4 == 3) != hidden ? WipeMode.Reveal : WipeMode.Erase;
-                    var hardness = (i % 3) * .5f;
-                    method.Invoke(legacy, new[] { (object)a, b, .33f, hardness, Enum.ToObject(modeType, mode) });
-                    wipe.Stroke(a, b, .33f, hardness, mode);
-                    yield return null;
-                    Equal(oldTexture, (RenderTexture)surface.Texture, "stroke " + i);
-                }
-                var waitUntil = Time.realtimeSinceStartup + 3;
-                var progress = type.GetProperty("Progress");
-                while ((!surface.HasProgress || Mathf.Abs(surface.Progress - (float)progress.GetValue(legacy)) > .015f) &&
-                    Time.realtimeSinceStartup < waitUntil) yield return null;
-                Assert.That(surface.HasProgress, Is.True);
-                Assert.That(surface.Progress, Is.EqualTo((float)progress.GetValue(legacy)).Within(.015f));
-            } finally {
-                Object.Destroy(now); Object.Destroy(old); Object.Destroy(sprite); Object.Destroy(source);
-                if (clipObject != null) Object.Destroy(clipObject);
-            }
-        }
 
         [UnityTest]
         public IEnumerator WipeLatchesAndRetiresAfterFade() {
@@ -167,16 +62,6 @@ namespace RiseOn.Paint.Tests {
             texture.SetPixels32(data);
             texture.Apply();
             return texture;
-        }
-
-        internal static void Set(Component obj, string name, object value) {
-            for (var type = obj.GetType(); type != null; type = type.BaseType) {
-                var field = type.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
-                if (field == null) continue;
-                field.SetValue(obj, value);
-                return;
-            }
-            Assert.Fail("Missing field " + name);
         }
 
         internal static Color32[] Read(RenderTexture source) {
