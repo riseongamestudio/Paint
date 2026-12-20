@@ -33,7 +33,7 @@ Registry dependency:
 
 <!-- riseon:self-install -->
 ```json
-{"com.riseon.paint": "2.0.1"}
+{"com.riseon.paint": "2.0.2"}
 ```
 <!-- /riseon:self-install -->
 

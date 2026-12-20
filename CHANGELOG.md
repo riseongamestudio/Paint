@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-20
+
+### Changed
+
+- Remove pre-Unity 6000.7 API branches while preserving typed SpriteMask support and authored-mask diagnostics when the optional module is absent.
+- Keep Editor and Play Mode mask tests conditional on the SpriteMask module.
+
 ## [2.0.1] - 2026-12-19
 
 ### Changed
