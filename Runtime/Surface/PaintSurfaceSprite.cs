@@ -7,7 +7,7 @@ namespace RiseOn.Paint {
     [AddComponentMenu("RiseOn/Paint/Paint Surface Sprite")]
     public class PaintSurfaceSprite : PaintSurface, IWipeTarget {
         [SerializeField, Required] private SpriteRenderer target;
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
+#if RISEON_SPRITEMASK
         [SerializeField, ShowIf(nameof(IsWipe))] private SpriteMask clip;
 #else
         // Keep the same serialized reference when the optional native module is absent.
@@ -15,7 +15,7 @@ namespace RiseOn.Paint {
 #endif
         [SerializeField, HideInInspector] private bool clipConfigured;
 
-#if UNITY_EDITOR && (!UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK)
+#if UNITY_EDITOR && RISEON_SPRITEMASK
         // OnValidate may run on Unity's loading thread. Inspect native references
         // only on the next main-thread editor update, never while serializing.
         private void OnValidate() {
@@ -27,11 +27,7 @@ namespace RiseOn.Paint {
             UnityEditor.EditorApplication.update -= RefreshClipMarker;
             if (this == null) return;
             using var data = new UnityEditor.SerializedObject(this);
-#if UNITY_6000_7_OR_NEWER
             var authored = data.FindProperty("clip").objectReferenceEntityIdValue != default;
-#else
-            var authored = data.FindProperty("clip").objectReferenceInstanceIDValue != 0;
-#endif
             var marker = data.FindProperty("clipConfigured");
             if (marker.boolValue == authored) return;
             marker.boolValue = authored;
@@ -50,7 +46,7 @@ namespace RiseOn.Paint {
 
         public virtual PaintStatus ConfigureWipe(in WipeSetup setup) => Configure(setup);
 
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
+#if RISEON_SPRITEMASK
         public virtual PaintStatus ConfigureWipe(in WipeSetup setup, SpriteMask mask) {
             if (!setup.IsValid) return PaintStatus.InvalidSetup;
             clip = mask;
@@ -65,7 +61,7 @@ namespace RiseOn.Paint {
         protected override PaintStatus ValidateTarget() {
             if (target == null) target = GetComponent<SpriteRenderer>();
             if (target == null || SourceSprite == null) return PaintStatus.InvalidSetup;
-#if UNITY_6000_7_OR_NEWER && !RISEON_SPRITEMASK
+#if !RISEON_SPRITEMASK
             if (MissingSpriteMask) {
                 Debug.LogWarning("Paint: Sprite Mask requires com.unity.modules.spritemask 1.0.0. Install the built-in package before using this authored mask.", this);
                 return PaintStatus.Unsupported;
@@ -74,7 +70,7 @@ namespace RiseOn.Paint {
             return target.drawMode is SpriteDrawMode.Simple ? PaintStatus.Ready : PaintStatus.Unsupported;
         }
 
-#if UNITY_6000_7_OR_NEWER && !RISEON_SPRITEMASK
+#if !RISEON_SPRITEMASK
         private bool MissingSpriteMask => clipConfigured || clip != null || target.maskInteraction is not SpriteMaskInteraction.None;
         protected override bool MappingValid() => base.MappingValid() && target.drawMode is SpriteDrawMode.Simple && !MissingSpriteMask;
 #else
@@ -99,7 +95,7 @@ namespace RiseOn.Paint {
         }
 
         internal override WipeClip GetClip() {
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
+#if RISEON_SPRITEMASK
             if (clip == null || (!clip.enabled || !clip.gameObject.activeInHierarchy) || target.maskInteraction is SpriteMaskInteraction.None) return WipeClip.None;
             if (clip.isCustomRangeActive) {
                 var value = Key(target.sortingLayerID, target.sortingOrder);

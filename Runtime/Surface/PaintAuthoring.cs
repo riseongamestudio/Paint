@@ -24,7 +24,7 @@ namespace RiseOn.Paint {
 
         public static void ConfigureWipe(PaintSurfaceSprite surface, SpriteRenderer target, in WipeSetup setup) => SetWipe(surface, target, null, setup);
 
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
+#if RISEON_SPRITEMASK
         public static void ConfigureWipe(PaintSurfaceSprite surface, SpriteRenderer target, SpriteMask clip, in WipeSetup setup) {
             SetWipe(surface, target, clip, setup);
         }

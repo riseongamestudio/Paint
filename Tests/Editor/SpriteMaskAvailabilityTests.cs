@@ -23,7 +23,7 @@ namespace RiseOn.Paint.Editor.Tests {
             } finally { Object.DestroyImmediate(go); }
         }
 
-#if !UNITY_6000_7_OR_NEWER || RISEON_SPRITEMASK
+#if RISEON_SPRITEMASK
         [Test]
         public void TypedMaskReferenceAndAuthoredMarkerSurviveSerialization() {
             var path = AssetDatabase.GenerateUniqueAssetPath("Assets/TypedPaintMask.prefab");

@@ -8,7 +8,7 @@
 
 ## Sprite masks on Unity 6.7
 
-For direct Package Manager or Git installations that use SpriteMask clipping, include `com.unity.modules.spritemask` 1.0.0 in the project. Unity 6.3 supplies the API directly. Keep the Tilemap dependency for native SpriteMask retention in Unity 6.3 IL2CPP players with Strip Engine Code enabled.
+For direct Package Manager or Git installations that use SpriteMask clipping, include `com.unity.modules.spritemask` 1.0.0 in the project. Keep the Tilemap dependency for native SpriteMask retention in Unity 6.7 IL2CPP players with Strip Engine Code enabled.
 
 Use `surface.ConfigureWipe(WipeSetup.Default)` for an unclipped sprite. With SpriteMask available, pass the mask as the second argument for clipping. If the module is absent, a surface configured for clipping returns `PaintStatus.Unsupported`. Reinstall the module to use the saved reference again. Unclipped surfaces and uGUI masks remain available.
 
