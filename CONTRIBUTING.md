@@ -1,6 +1,6 @@
 # Contributing to Paint
 
-Authors and reviewers should read the [RiseOn process](https://github.com/riseongamestudio/upm/blob/6d334afd277a72a5e6a8afefeaa502de2e718e6f/CONTRIBUTING.md). Tooling and CI use the same pin; the launcher verifies its digest before execution.
+Authors and reviewers should read the [RiseOn process](https://github.com/riseongamestudio/upm/blob/f1e29294282e631523e2fdf76ae2eb377dcba9ce/CONTRIBUTING.md). Tooling and CI use the same pin; the launcher verifies its digest before execution.
 
 ```text
 python tools/riseon.py bootstrap
