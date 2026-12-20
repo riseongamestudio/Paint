@@ -33,7 +33,7 @@ Registry dependency:
 
 <!-- riseon:self-install -->
 ```json
-{"com.riseon.paint": "2.0.2"}
+{"com.riseon.paint": "2.0.3"}
 ```
 <!-- /riseon:self-install -->
 
@@ -64,6 +64,8 @@ For custom input, open a stroke with `BeginStroke`, submit points with `PaintUV`
 Generic masks measure coverage or erasure through `MaskCoverage`. RGBA uses `ColorMatch` with a goal color or texture. An optional region controls weights and auto-completion. After GPU texture loss, the pack recovers from a RAM checkpoint and session commands when enough history remains. If GPU capabilities or the memory budget disable checkpoints, RT loss restores the seed.
 
 Reset starts a separate recovery session without waiting for GPU readback. Pending requests from the previous session keep their buffers and memory reservation until they finish. If those resources temporarily fill the checkpoint budget, the new session returns `Pending` and accepts input after `OnStatusChanged` reports `Ready` (or `ProgressUnavailable` for an actual capability or budget failure).
+
+The Core AI CLI action `paint.limits.apply` accepts `{"textureMiB":48,"checkpointMiB":24}`. Supply both budgets as positive whole numbers. Preview lists the project asset and any new metadata. Apply refuses occupied destinations, unsaved edits and stale plans. Repeating the same values leaves the asset unchanged.
 
 In **Project Settings > RiseOn > Paint > Advanced**, create and save project-wide limits. Defaults are 48 MiB for textures and 24 MiB for checkpoints, journals and readback data. The page also reports R8 and RGBA8 capabilities, including `ReadPixels`.
 

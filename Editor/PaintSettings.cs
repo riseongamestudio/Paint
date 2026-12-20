@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 namespace RiseOn.Paint.Editor {
     internal static class PaintSettings {
         private const string PackageId = "com.riseon.paint";
-        private const string LimitsPath = "Assets/RiseOn/Paint/Resources/PaintLimits.asset";
+        internal const string LimitsPath = "Assets/RiseOn/Paint/Resources/PaintLimits.asset";
 
         [SettingsProvider]
         private static SettingsProvider Create() => new("Project/RiseOn/Paint", SettingsScope.Project) {
@@ -90,19 +90,45 @@ namespace RiseOn.Paint.Editor {
             }
         }
 
+        internal static void CheckDestination(PaintLimits asset) {
+            if (asset) {
+                if (EditorUtility.IsDirty(asset) || !System.IO.File.Exists(LimitsPath) || !System.IO.File.Exists(LimitsPath + ".meta"))
+                    throw new System.InvalidOperationException("Save the Paint limits asset before editing it from the CLI.");
+                return;
+            }
+            if (System.IO.File.Exists(LimitsPath) || System.IO.Directory.Exists(LimitsPath) || System.IO.File.Exists(LimitsPath + ".meta") ||
+                AssetDatabase.LoadMainAssetAtPath(LimitsPath) || Resources.Load<PaintLimits>(PaintLimits.ResourcePath))
+                throw new System.InvalidOperationException("Resolve the existing PaintLimits asset or metadata before creating a new one.");
+            for (var path = System.IO.Path.GetDirectoryName(LimitsPath).Replace('\\', '/'); path != "Assets"; path = path.Substring(0, path.LastIndexOf('/'))) {
+                if (!AssetDatabase.IsValidFolder(path) && (System.IO.Directory.Exists(path) || System.IO.File.Exists(path) || System.IO.File.Exists(path + ".meta")))
+                    throw new System.InvalidOperationException("Resolve the occupied Paint folder before creating memory limits.");
+            }
+        }
+
+        internal static PaintLimits LoadOrCreate() {
+            var limits = AssetDatabase.LoadAssetAtPath<PaintLimits>(LimitsPath);
+            CheckDestination(limits);
+            if (limits) return limits;
+            var folder = "Assets";
+            foreach (var name in new[] { "RiseOn", "Paint", "Resources" }) {
+                if (!AssetDatabase.IsValidFolder(folder + "/" + name) && string.IsNullOrEmpty(AssetDatabase.CreateFolder(folder, name)))
+                    throw new System.InvalidOperationException("Could not create the Paint settings folder.");
+                folder += "/" + name;
+            }
+            limits = ScriptableObject.CreateInstance<PaintLimits>();
+            AssetDatabase.CreateAsset(limits, LimitsPath);
+            AssetDatabase.SaveAssetIfDirty(limits);
+            PaintLimits.Reload();
+            return limits;
+        }
+
         private static void DrawLimits() {
             using var disabled = new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode);
             var limits = AssetDatabase.LoadAssetAtPath<PaintLimits>(LimitsPath);
             if (limits == null) {
                 if (GUILayout.Button("Create memory limits")) {
-                    var folder = "Assets";
-                    foreach (var name in new[] { "RiseOn", "Paint", "Resources" }) {
-                        if (!AssetDatabase.IsValidFolder(folder + "/" + name)) AssetDatabase.CreateFolder(folder, name);
-                        folder += "/" + name;
-                    }
-                    limits = ScriptableObject.CreateInstance<PaintLimits>();
-                    AssetDatabase.CreateAsset(limits, LimitsPath);
-                    PaintLimits.Reload();
+                    try { LoadOrCreate(); }
+                    catch (System.InvalidOperationException error) { Debug.LogError(error.Message); }
                 }
                 return;
             }

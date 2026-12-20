@@ -9,10 +9,13 @@ using UnityEditor;
 namespace RiseOn.Paint.Editor {
     [InitializeOnLoad]
     internal static class PaintIssueProviderRegistration {
-        static PaintIssueProviderRegistration() { ProviderRegistry.Register(new PaintIssueProvider()); }
+        static PaintIssueProviderRegistration() {
+            ProviderRegistry.Register(new PaintIssueProvider());
+            ProviderRegistry.Register<PaintBudgetInput>(new PaintBudgetAction());
+        }
     }
 
-    /// <summary>Projects existing setup diagnostics only. No AI actions or UI callbacks are exported.</summary>
+    /// <summary>Projects setup diagnostics without exporting UI callbacks.</summary>
     internal sealed class PaintIssueProvider : IIssueProvider {
         public string Id => "paint";
         public string DisplayName => "RiseOn Paint";

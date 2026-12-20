@@ -8,6 +8,26 @@ using UnityEditor;
 
 namespace RiseOn.Paint.AI.Tests {
     public sealed class AiIssueProviderTests {
+        [TestCase("{}")]
+        [TestCase("{\"textureMiB\":24}")]
+        [TestCase("{\"textureMiB\":0,\"checkpointMiB\":1}")]
+        [TestCase("{\"textureMiB\":5,\"checkpointMiB\":-1}")]
+        [TestCase("{\"textureMiB\":\"12\",\"checkpointMiB\":2}")]
+        [TestCase("{\"textureMiB\":48,\"checkpointMiB\":24,\"path\":\"foreign\"}")]
+        public void InvalidBudgetNeverCreatesAnAsset(string input) {
+            Assert.Throws<ArgumentException>(() => IssueService.Preview(PaintBudgetAction.Id, input));
+        }
+
+        [Test, Category("UnityRequired")]
+        public void BudgetRejectsReplacedOutputAndStaleRevisionBeforeWrite() {
+            const string input = "{\"textureMiB\":64,\"checkpointMiB\":16}";
+            var plan = IssueService.Preview(PaintBudgetAction.Id, input);
+            var action = new PaintBudgetAction();
+            Assert.That(action.Apply(plan, plan.revision + "-stale").status, Is.EqualTo("stalePlan"));
+            plan.changes.Add(new FileChange("Assets/Foreign.asset", "", "", "create"));
+            Assert.That(action.Apply(plan, plan.revision).status, Is.EqualTo("stalePlan"));
+        }
+
         const string Private = "private-renderer-name/path/identifier exception details";
         static SettingsIssue Issue(string subject = "setup", BuildTarget target = BuildTarget.NoTarget, bool blocking = false) =>
             new SettingsIssue(target, blocking, Private, "Private UI", () => throw new Exception("Callback must never run"))
@@ -64,10 +84,10 @@ namespace RiseOn.Paint.AI.Tests {
 
         [Test]
         public void PreviewCannotInvokeASetupCallback() {
-            Assert.That(IssueService.DescribeActions("paint"), Is.Empty);
+            Assert.That(IssueService.DescribeActions("paint").Select(x => x.id), Is.EquivalentTo(new[] { PaintBudgetAction.Id }));
             var error = Assert.Throws<ArgumentException>(() => IssueService.Preview("paint.setup.fix", "{}"));
             Assert.That(error.Message, Is.EqualTo("Unknown action: paint.setup.fix"));
-            Assert.That(IssueService.DescribeActions("paint"), Is.Empty);
+            Assert.That(IssueService.DescribeActions("paint").Select(x => x.id), Is.EquivalentTo(new[] { PaintBudgetAction.Id }));
         }
 
         static IEnumerable<SettingsIssue> FailingValidator() {
@@ -98,13 +118,13 @@ namespace RiseOn.Paint.AI.Tests {
         }
 
         [Test, Category("UnityRequired")]
-        public void CurrentValidatorCollectIsRepeatableAndHasNoActionSurface() {
+        public void CurrentValidatorCollectIsRepeatableAndKeepsExplicitBudgetAction() {
             var provider = new PaintIssueProvider();
             var first = provider.Collect(new IssueCollectContext(BuildTarget.Android)).ToArray();
             var second = provider.Collect(new IssueCollectContext(BuildTarget.iOS)).ToArray();
             Assert.That(first.Select(x => x.id), Is.EquivalentTo(second.Select(x => x.id)));
             Assert.That(first.All(x => x.target == "all" && x.scope == "settings" && !x.blocking && x.severity == IssueSeverity.Warning && x.edit == null && x.fixes.Count == 0), Is.True);
-            Assert.That(IssueService.DescribeActions("paint"), Is.Empty);
+            Assert.That(IssueService.DescribeActions("paint").Select(x => x.id), Is.EquivalentTo(new[] { PaintBudgetAction.Id }));
         }
     }
 }
