@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.0.3] - 2026-12-20
+
+- Set texture and checkpoint memory limits through a typed Core CLI action backed by the same asset creator as Project Settings.
+
 ## [2.0.2] - 2026-12-20
 
 ### Changed

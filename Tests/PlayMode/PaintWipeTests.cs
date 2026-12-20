@@ -8,6 +8,19 @@ using Object = UnityEngine.Object;
 
 namespace RiseOn.Paint.Tests {
     public sealed class PaintWipeTests {
+        // PlayMode fixtures configure serialized fields before activation, including fields on base classes.
+        internal static void Set(object target, string name, object value) {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (var type = target.GetType(); type != null; type = type.BaseType) {
+                var field = type.GetField(name, flags);
+                if (field == null) continue;
+                field.SetValue(target, value);
+                return;
+            }
+            throw new MissingFieldException(target.GetType().FullName, name);
+        }
+
 
         [UnityTest]
         public IEnumerator WipeLatchesAndRetiresAfterFade() {
