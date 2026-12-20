@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-19
+
+### Changed
+
+- Target Unity 6000.7 built-ins and require the single ODIN_INSPECTOR_4_1 define.
+
 ## [2.0.0] - 2026-12-17
 
 ### Changed
